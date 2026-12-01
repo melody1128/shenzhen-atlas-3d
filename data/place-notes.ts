@@ -1,7 +1,9 @@
+import { housingDistrictId } from "@/data/estate-sales";
 import type { PlaceCategory } from "@/types/atlas";
 
 const profiles = [
   {
+    district: "baoan",
     names: ["宝安大仟里", "大仟里购物中心", "宝安大仟里购物中心"],
     category: "购物中心",
     address: "深圳市宝安区西乡街道宝安大道与海城路交汇处",
@@ -9,6 +11,7 @@ const profiles = [
     source: { name: "深圳前海管理局", url: "https://qh.sz.gov.cn/sygnan/qhzx/zthd_1/qhgnz/shzqh/xf/sqjd/content/post_12073733.html" },
   },
   {
+    district: "baoan",
     names: ["麻布新村", "麻布邨", "麻布新村(西乡街道)"],
     requiredStreet: "西乡街道",
     category: "城中村",
@@ -17,11 +20,28 @@ const profiles = [
     source: { name: "乐有家小区资料", url: "https://shenzhen.leyoujia.com/xq/detail/14789.html" },
   },
   {
+    district: "baoan",
     names: ["高树围新村", "共乐高树围新村", "高树围村"],
     category: "城中村",
     address: "深圳市宝安区西乡街道高树围新村",
     summary: "宝安大道附近的西乡居民村落。平台资料将其物业类型列为自建房。",
     source: { name: "58同城爱房小区资料", url: "https://mfang.58.com/sz/xinfang/xq103124471/fangjia/" },
+  },
+  {
+    district: "longgang",
+    names: ["深圳布吉万象汇", "布吉万象汇"],
+    category: "购物中心",
+    address: "深圳市龙岗区布吉街道罗岗社区翔鸽路2号",
+    summary: "布吉的大型购物中心，由华润万象生活运营，可从地铁5号线百鸽笼站C口到达。",
+    source: { name: "龙岗政府在线", url: "https://www.lg.gov.cn/zjlg/qwlg/lg/content/post_12450104.html" },
+  },
+  {
+    district: "longgang",
+    names: ["大芬村", "大芬油画村"],
+    category: "城中村",
+    address: "深圳市龙岗区布吉街道大芬社区大芬油画村",
+    summary: "由大芬村发展形成的油画艺术街区，聚集了画廊和画室，也是深圳特色文化街区。",
+    source: { name: "龙岗区文化广电旅游体育局", url: "https://www.lg.gov.cn/bmzz/wtlyj/xxgk/qt/whcyjjkjhzdwhqy/content/post_8335285.html" },
   },
 ];
 
@@ -45,9 +65,9 @@ const categoryIntros: Record<PlaceCategory, string> = {
 };
 
 export function knownPlaceProfile(name: string, districtName: string, category: string, streetName?: string) {
-  if (!["宝安", "宝安区"].includes(districtName)) return undefined;
+  const district = housingDistrictId(districtName, streetName);
   const key = name.normalize("NFKC");
-  return profiles.find((profile) => profile.category === category && profile.names.includes(key) &&
+  return profiles.find((profile) => profile.district === district && profile.category === category && profile.names.includes(key) &&
     (!profile.requiredStreet || profile.requiredStreet === streetName));
 }
 

@@ -15,6 +15,7 @@ describe("map landmarks", () => {
     expect(classifyPlace({ name: "共乐高树围新村", type: "商务住宅;住宅区;住宅小区", typecode: "120302" })).toBe("城中村");
     expect(classifyPlace({ name: "园岭新村", type: "", typecode: "120302", adname: "福田区" })).toBe("住宅小区");
     expect(classifyPlace({ name: "新木新村", type: "", typecode: "120302", adname: "龙岗区" })).toBe("城中村");
+    expect(classifyPlace({ name: "清湖新村", type: "", typecode: "120302" })).toBe("城中村");
   });
 });
 
@@ -48,6 +49,7 @@ describe("place-level price references", () => {
 
   it("supports independent price references and district-specific source links", () => {
     expect(villagePriceReference("大芬村", "龙岗区")?.sqm).toBe(10_908);
+    expect(villagePriceReference("大芬油画村", "龙岗区")?.sqm).toBe(10_908);
     expect(villagePriceReference("大芬村", "福田区")).toBeUndefined();
     expect(estatePriceReference("益田村", "福田区")?.source).toBe("深圳乐有家");
     const url = new URL(centalineSearchUrl("承翰半山海", "dapeng"));

@@ -91,7 +91,8 @@ export function DetailPanel({ selection, expanded, onToggleExpanded, onClose, on
     : mappedAddress
       ? mappedAddress.startsWith("深圳") ? mappedAddress : `深圳市${mappedAddress.includes(details.districtName) ? "" : details.districtName}${mappedAddress}`
       : `深圳市${details.districtName}${details.curated?.areaName === "西乡" ? "西乡街道" : details.curated?.areaName ?? ""}${details.kind === "district" ? "" : details.name}`;
-  const address = isVillage ? profile?.address ?? location : mappedAddress ? location : profile?.address ?? location;
+  const hasVerifiedDoorNumber = Boolean(profile?.address && /\d+号/.test(profile.address) && !/\d+号/.test(location));
+  const address = isVillage || !mappedAddress || hasVerifiedDoorNumber ? profile?.address ?? location : location;
   const intro = profile?.summary ?? placeIntro(details.category, details.name,
     details.districtName ? `${details.districtName}${streetName ?? ""}` : streetName, details.place?.rawType);
   const sale = isEstate || isVillage ? latestEstateSale(details.name, details.districtName, streetName, address) : undefined;

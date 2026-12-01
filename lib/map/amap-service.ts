@@ -1,4 +1,5 @@
 import { DISTRICT_BY_ID } from "@/data/districts";
+import { isNamedVillage } from "@/data/housing-references";
 import { LAYER_DEFINITIONS } from "@/data/layers";
 import { straightLineDistance } from "@/lib/geo/distance";
 import { loadAMap } from "@/lib/map/amap-loader";
@@ -308,7 +309,9 @@ export class ShenzhenMapService {
     const addressWithoutDistrict = place.districtName && baseAddress.startsWith(place.districtName)
       ? baseAddress.slice(place.districtName.length) : baseAddress;
     const hasAddress = Boolean(addressWithoutDistrict && addressWithoutDistrict !== place.name);
-    const poiDetail = !hasAddress && place.id.startsWith("amap-")
+    const needsDetail = !hasAddress || (["购物中心", "办公楼", "企业总部", "银行", "政务设施", "幼儿园", "学校"].includes(place.category) &&
+      !/\d+号/.test(addressWithoutDistrict));
+    const poiDetail = needsDetail && place.id.startsWith("amap-")
       ? new Promise<AMap.Poi | undefined>((resolve) => {
         const timer = window.setTimeout(() => resolve(undefined), 4400);
         new AMap.PlaceSearch({ city: "深圳", citylimit: true, pageSize: 1 }).getDetails(place.id.slice(5), (status, result) => {
@@ -341,8 +344,11 @@ export class ShenzhenMapService {
         if (place.districtName && rest.startsWith(place.districtName)) rest = rest.slice(place.districtName.length);
         if (rest.startsWith(districtName)) rest = rest.slice(districtName.length);
         const streetPrefix = streetName && !rest.startsWith(streetName) ? streetName : "";
+        const category = place.category === "住宅小区" && isNamedVillage(place.name, districtName, streetName)
+          ? "城中村" : place.category;
         resolve({
           ...place,
+          category,
           districtName,
           streetName,
           address: `深圳市${districtName}${streetPrefix}${rest || place.name}`,

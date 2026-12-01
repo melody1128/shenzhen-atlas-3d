@@ -12,7 +12,7 @@ const villages: VillageRow[] = [
   ["futian", ["下沙七坊", "下沙村七坊"], "2026-11", 23230, 100482902],
   ["nanshan", ["新塘村", "新塘村(南山)"], "2026-11", 52015, 100484778],
   ["longhua", ["清湖新村"], "2026-11", 9999, 103124684],
-  ["longgang", ["大芬村"], "2026-11", 10908, 103124414],
+  ["longgang", ["大芬村", "大芬油画村"], "2026-11", 10908, 103124414],
   ["longgang", ["锦龙新村", "锦龙新村(龙岗)"], "2026-11", 13029, 103280064],
   ["longgang", ["凤凰社区新村"], "2026-10", 8383, 104944267],
   ["longgang", ["新木新村"], "2026-11", 8888, 103124870],
@@ -43,9 +43,9 @@ const hasName = (names: string[], name: string) => names.some(
   (entry) => normalizeHousingName(entry) === normalizeHousingName(name),
 );
 
-export function isNamedVillage(name: string, districtName: string) {
-  const district = housingDistrictId(districtName);
-  return villages.some(([id, names]) => id === district && hasName(names, name));
+export function isNamedVillage(name: string, districtName: string, streetName?: string) {
+  const district = housingDistrictId(districtName, streetName);
+  return villages.some(([id, names]) => (!districtName || id === district) && hasName(names, name));
 }
 
 export function villagePriceReference(name: string, districtName: string, streetName?: string) {
