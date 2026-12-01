@@ -45,5 +45,13 @@ export const DISTRICTS: District[] = [
 ];
 
 export const DISTRICT_BY_ID = new Map(DISTRICTS.map((district) => [district.id, district]));
+export const DAPENG_FOCUS = {
+  // GCJ-02, 高德地图 POI B0FFF5MXV3。
+  lng: 114.416583,
+  lat: 22.639606,
+  address: "葵涌街道金岭路1号大鹏新区管委会",
+  source: "https://www.dpxq.gov.cn/gkmlpt/content/12/12888/post_12888327.html",
+};
+export const DAPENG_STREET_NAMES = new Set(DISTRICT_BY_ID.get("dapeng")?.streets.map(({ name }) => name));
 export const ALL_STREETS = DISTRICTS.flatMap((district) => district.streets);
 export const STREET_BY_ID = new Map(ALL_STREETS.map((street) => [street.id, street]));

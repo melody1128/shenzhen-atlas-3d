@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { centalineSearchUrl, latestEstateSale } from "@/data/estate-sales";
 import { DISTRICT_SALE_ROWS } from "@/data/city-estate-sales";
-import { estatePriceReference, villagePriceReference } from "@/data/housing-references";
+import { isNamedVillage } from "@/data/villages";
 import { DISTRICTS } from "@/data/districts";
 import { knownPlaceProfile } from "@/data/place-notes";
 import { classifyPlace } from "@/lib/map/places";
+import { findFangEstate, readFangSale } from "@/lib/housing/fang-sales.mjs";
 
 describe("map landmarks", () => {
   it("keeps named landmarks and villages while excluding numbered blocks and shops", () => {
@@ -29,9 +30,8 @@ describe("place-level price references", () => {
     expect(latestEstateSale("碧海富通城（五期）", "宝安区")?.total).toBe(457);
   });
 
-  it("keeps village references separate from estate transactions", () => {
-    expect(villagePriceReference("麻布新村", "宝安区", "西乡街道")?.sqm).toBe(14_847);
-    expect(villagePriceReference("麻布新村", "宝安区", "石岩街道")).toBeUndefined();
+  it("keeps village names and verified estate sales independent", () => {
+    expect(isNamedVillage("麻布新村", "宝安区")).toBe(true);
     expect(knownPlaceProfile("麻布新村", "宝安区", "城中村", "石岩街道")).toBeUndefined();
     expect(latestEstateSale("麻布新村", "宝安区")).toBeUndefined();
   });
@@ -47,13 +47,33 @@ describe("place-level price references", () => {
     expect(latestEstateSale("俊峰丽舍", "南山区")?.total).toBe(550);
   });
 
-  it("supports independent price references and district-specific source links", () => {
-    expect(villagePriceReference("大芬村", "龙岗区")?.sqm).toBe(10_908);
-    expect(villagePriceReference("大芬油画村", "龙岗区")?.sqm).toBe(10_908);
-    expect(villagePriceReference("大芬村", "福田区")).toBeUndefined();
-    expect(estatePriceReference("益田村", "福田区")?.source).toBe("深圳乐有家");
+  it("keeps alias and district matching for a second transaction source", () => {
+    expect(isNamedVillage("大芬油画村", "龙岗区")).toBe(true);
+    expect(isNamedVillage("大芬村", "福田区")).toBe(false);
+    expect(latestEstateSale("卓越蔚蓝铂樾府", "龙岗区", "葵涌街道")?.source).toBe("房天下");
     const url = new URL(centalineSearchUrl("承翰半山海", "dapeng"));
     expect(url.pathname).toBe("/chengjiao/dapengxinqu/");
     expect(url.searchParams.get("key")).toBe("承翰半山海");
+  });
+
+  it("matches the same district and retains phase numbers for public sale lookup", () => {
+    const html = `<a href="/xiaoqu/sz/2810000001.html"><h3>春光花园一期</h3><p class="x-intro"><span>罗湖-东门</span></p></a>
+      <a href="/xiaoqu/sz/2810000002.html"><h3>春光花园一期</h3><p class="x-intro"><span>福田-福保</span></p></a>
+      <a href="/xiaoqu/sz/2810000003.html"><h3>春光花园二期</h3><p class="x-intro"><span>福田-福保</span></p></a>`;
+    expect(findFangEstate(html, "春光花园(第1期)", "futian")?.id).toBe("2810000002");
+    expect(findFangEstate(html, "春光花园", "futian")).toBeUndefined();
+  });
+
+  it("uses the latest complete transaction and ignores masked prices, listings, and other phases", () => {
+    const row = (name: string, date: string, price: string) => `<li><h3>${name}</h3><p>100㎡</p><p>签约时间：${date}</p><em>${price}</em>万</li>`;
+    const html = `<p>挂牌价 <em>999</em>万</p><div class="houseList2 esf esfhistory"><ul>
+      ${row("春光花园一期", "2025-11-01", "380")}
+      ${row("春光花园一期", "2025-12-01", "400")}
+      ${row("春光花园一期", "2025-12-02", "4**")}
+      ${row("春光花园二期", "2025-12-03", "600")}
+      </ul></div>`;
+    expect(readFangSale(html, { id: "2810000001", title: "春光花园一期" })).toMatchObject({
+      date: "2025-12-01", total: 400, area: 100, source: "房天下",
+    });
   });
 });

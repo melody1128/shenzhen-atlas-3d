@@ -1,12 +1,12 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { Bookmark, Check, ChevronRight, CircleDollarSign, ExternalLink, Flag, LoaderCircle, MapPin, Navigation, X } from "lucide-react";
+import { Bookmark, Check, ChevronRight, ExternalLink, Flag, LoaderCircle, MapPin, Navigation, X } from "lucide-react";
+import { HousingSalePrice } from "@/components/panels/HousingSalePrice";
 import { CURATED_PLACE_BY_ID } from "@/data/places";
-import { DISTRICT_BY_ID, STREET_BY_ID } from "@/data/districts";
+import { DAPENG_FOCUS, DISTRICT_BY_ID, STREET_BY_ID } from "@/data/districts";
 import { COMMUNITY_SOURCE, communitiesOfStreet } from "@/data/communities";
-import { centalineSearchUrl, housingDistrictId, latestEstateSale } from "@/data/estate-sales";
-import { estatePriceReference, fangSearchUrl, villagePriceReference } from "@/data/housing-references";
+import { housingDistrictId, latestEstateSale } from "@/data/estate-sales";
 import { knownPlaceProfile, placeIntro } from "@/data/place-notes";
 import { PLACE_BADGES } from "@/lib/map/places";
 import { formatDistance } from "@/lib/geo/distance";
@@ -96,8 +96,6 @@ export function DetailPanel({ selection, expanded, onToggleExpanded, onClose, on
   const intro = profile?.summary ?? placeIntro(details.category, details.name,
     details.districtName ? `${details.districtName}${streetName ?? ""}` : streetName, details.place?.rawType);
   const sale = isEstate || isVillage ? latestEstateSale(details.name, details.districtName, streetName, address) : undefined;
-  const priceReference = !sale && (isVillage ? villagePriceReference(details.name, details.districtName, streetName)
-    : isEstate ? estatePriceReference(details.name, details.districtName, streetName) : undefined);
   const badge = PLACE_BADGES[details.category as PlaceCategory];
 
   const loadNearby = async () => {
@@ -149,27 +147,7 @@ export function DetailPanel({ selection, expanded, onToggleExpanded, onClose, on
         {details.error && <div className="data-warning">{details.error}</div>}
 
         {(isEstate || isVillage) && (
-          <section className="detail-section price-section">
-            <div className="section-title-row"><h2>{isVillage ? "村内房价参考" : "小区房价参考"}</h2><CircleDollarSign size={17} /></div>
-            {sale ? (
-              <>
-                <strong className="price-value">约 {sale.perSquareMetre.toFixed(2)} 万元/㎡</strong>
-                <p>已核验的最近一笔公开成交 · {sale.date}</p>
-                <p>{sale.total} 万元 ÷ {sale.area} ㎡</p>
-                <a className="estate-price-source" href={sale.url} target="_blank" rel="noreferrer">{sale.source} · 单套成交记录 <ExternalLink size={12} /></a>
-              </>
-            ) : priceReference ? (
-              <>
-                <strong className="price-value">约 {(priceReference.sqm / 10_000).toFixed(2)} 万元/㎡</strong>
-                <p>{priceReference.period} · 平台参考均价 · 成交口径未披露</p>
-                <a className="estate-price-source" href={priceReference.url} target="_blank" rel="noreferrer">{priceReference.source} · 房价资料 <ExternalLink size={12} /></a>
-              </>
-            ) : <p>暂未找到这个地点可核实的公开成交或参考均价。</p>}
-            {!sale && <div className="price-lookup-links">
-              <a className="estate-price-source" href={centalineSearchUrl(details.name, details.district?.id)} target="_blank" rel="noreferrer">查中原成交 <ExternalLink size={12} /></a>
-              <a className="estate-price-source" href={fangSearchUrl(details.district?.name ?? details.districtName, details.name)} target="_blank" rel="noreferrer">查房天下房源 <ExternalLink size={12} /></a>
-            </div>}
-          </section>
+          <HousingSalePrice name={details.name} district={details.district?.id} street={streetName} isVillage={isVillage} knownSale={sale} />
         )}
 
         {intro && !isEstate && (
@@ -192,6 +170,16 @@ export function DetailPanel({ selection, expanded, onToggleExpanded, onClose, on
             <div className="fact-grid">
               <div><span>区域性质</span><strong>{details.district.kind}</strong></div>
               <div><span>下辖街道</span><strong>{details.district.streets.length} 个</strong></div>
+            </div>
+          )}
+          {details.kind === "district" && details.district?.id === "dapeng" && (
+            <div className="boundary-status">
+              <MapPin size={16} />
+              <span>
+                <strong>地图定位 · {DAPENG_FOCUS.address}</strong>
+                <small>大鹏新区为功能区，可点街道继续浏览。高德行政区划接口未提供独立区界。</small>
+                <a className="estate-price-source" href={DAPENG_FOCUS.source} target="_blank" rel="noreferrer">大鹏新区政府在线 <ExternalLink size={12} /></a>
+              </span>
             </div>
           )}
           {details.kind === "street" && <div className="boundary-status"><MapPin size={16} /><span><strong>精确边界数据暂缺</strong><small>地图定位点为检索到的街道相关真实地点，不是行政边界。</small></span></div>}

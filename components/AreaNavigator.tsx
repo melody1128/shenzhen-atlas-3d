@@ -71,7 +71,7 @@ export function AreaNavigator({ selectedDistrictId, selectedStreetId, onDistrict
           );
         })}
       </div>
-      {expandedDistrict?.id === "dapeng" && <p className="legal-note">大鹏新区是功能区，本目录不会将其与 9 个法定行政区混同。</p>}
+      {expandedDistrict?.id === "dapeng" && <p className="legal-note">点大鹏新区可定位到葵涌，也可进入各街道。</p>}
       <a className="source-link" href={DISTRICTS[0]?.source.url} target="_blank" rel="noreferrer">
         查看深圳市民政局来源 <ExternalLink size={13} />
       </a>

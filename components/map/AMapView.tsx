@@ -65,8 +65,8 @@ export const AMapView = forwardRef<MapHandle, AMapViewProps>(function AMapView(p
         const summary = await service.loadDistrictBoundaries(callbacksRef.current.onDistrictSelect);
         if (!disposed) {
           setBoundarySummary(summary.unavailable.length
-            ? `已加载 ${summary.loaded} 个区边界；${summary.unavailable.join("、")}暂不可用`
-            : `已加载 ${summary.loaded} 个区真实边界`);
+            ? `已加载 ${summary.loaded} 个行政区边界 · ${summary.unavailable.join("、")}区界未加载`
+            : `已加载 ${summary.loaded} 个行政区边界`);
         }
       })
       .catch((reason: unknown) => {

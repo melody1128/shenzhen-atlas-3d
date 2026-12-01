@@ -1,5 +1,5 @@
-import { DISTRICT_BY_ID } from "@/data/districts";
-import { isNamedVillage } from "@/data/housing-references";
+import { DAPENG_FOCUS, DAPENG_STREET_NAMES, DISTRICT_BY_ID } from "@/data/districts";
+import { isNamedVillage } from "@/data/villages";
 import { LAYER_DEFINITIONS } from "@/data/layers";
 import { straightLineDistance } from "@/lib/geo/distance";
 import { loadAMap } from "@/lib/map/amap-loader";
@@ -162,7 +162,7 @@ export class ShenzhenMapService {
   async loadDistrictBoundaries(onSelect: (districtId: string) => void): Promise<{ loaded: number; unavailable: string[] }> {
     const unavailable: string[] = [];
     let loaded = 0;
-    const districts = [...DISTRICT_BY_ID.values()];
+    const districts = [...DISTRICT_BY_ID.values()].filter(({ kind }) => kind === "行政区");
     const loadBoundary = async (district: District) => {
       try {
         const result = await this.queryDistrict(district);
@@ -233,6 +233,10 @@ export class ShenzhenMapService {
     const center = this.districtCenters.get(districtId);
     if (center) {
       this.map.setZoomAndCenter(12, center, false, 700);
+      return true;
+    }
+    if (districtId === "dapeng") {
+      this.map.setZoomAndCenter(12, [DAPENG_FOCUS.lng, DAPENG_FOCUS.lat], false, 700);
       return true;
     }
     return false;
@@ -330,8 +334,9 @@ export class ShenzhenMapService {
         const detail = await poiDetail;
         window.clearTimeout(timer);
         const component = status === "complete" ? response?.regeocode?.addressComponent : undefined;
-        const districtName = component?.district || detail?.adname || place.districtName;
         const streetName = component?.township || undefined;
+        const providerDistrict = component?.district || detail?.adname || place.districtName;
+        const districtName = streetName && DAPENG_STREET_NAMES.has(streetName) ? "大鹏新区" : providerDistrict;
         if ((!component && !detail) || !districtName) {
           this.resolvedAddresses.delete(place.id);
           resolve(place);
@@ -342,6 +347,7 @@ export class ShenzhenMapService {
         let rest = detailAddress || (hasAddress ? addressWithoutDistrict : nearbyRoad ? `${nearbyRoad}附近 · ${place.name}` : place.name);
         rest = rest.replace(/^(广东省)?深圳市/, "");
         if (place.districtName && rest.startsWith(place.districtName)) rest = rest.slice(place.districtName.length);
+        if (providerDistrict && rest.startsWith(providerDistrict)) rest = rest.slice(providerDistrict.length);
         if (rest.startsWith(districtName)) rest = rest.slice(districtName.length);
         const streetPrefix = streetName && !rest.startsWith(streetName) ? streetName : "";
         const category = place.category === "住宅小区" && isNamedVillage(place.name, districtName, streetName)

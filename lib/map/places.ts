@@ -1,4 +1,4 @@
-import { isNamedVillage } from "@/data/housing-references";
+import { isNamedVillage } from "@/data/villages";
 import type { PlaceCategory } from "@/types/atlas";
 
 export const PLACE_BADGES: Record<PlaceCategory, { glyph: string; color: string }> = {

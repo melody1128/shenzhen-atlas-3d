@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { networkInterfaces } from "node:os";
 import { Readable } from "node:stream";
 import { proxyAMap } from "../lib/map/amap-proxy.mjs";
+import { serveFangSale } from "../lib/housing/fang-sales.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import QRCode from "qrcode";
@@ -120,6 +121,13 @@ console.log("停止方式：npm run local:stop 或 Ctrl+C\n");
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url ?? "/", `http://localhost:${port}`);
+    if (url.pathname === "/api/housing-sale") {
+      const result = await serveFangSale(new Request(url, { method: request.method, headers: request.headers }));
+      response.writeHead(result.status, Object.fromEntries(result.headers));
+      if (result.body) Readable.fromWeb(result.body).on("error", () => response.destroy()).pipe(response);
+      else response.end();
+      return;
+    }
     if (url.pathname.startsWith("/_AMapService/")) {
       const result = await proxyAMap(new Request(url, {
         method: request.method,

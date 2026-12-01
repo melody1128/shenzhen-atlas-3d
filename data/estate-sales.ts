@@ -1,5 +1,8 @@
-import { DISTRICTS } from "@/data/districts";
+import { DAPENG_STREET_NAMES, DISTRICTS } from "@/data/districts";
 import { DISTRICT_SALE_ROWS, LATER_SALE_ROWS } from "@/data/city-estate-sales";
+import { normalizeHousingName } from "@/lib/housing/estate-name.mjs";
+
+export { normalizeHousingName };
 
 const CENTALINE_DEALS = "https://sz.centanet.com/chengjiao/";
 const XIXIANG = `${CENTALINE_DEALS}xixiang/`;
@@ -30,18 +33,8 @@ const xixiangRecords = [
 
 export function housingDistrictId(districtName: string, streetName?: string) {
   // Some maps report Dapeng under Longgang because Dapeng is a functional district.
-  if (["葵涌街道", "大鹏街道", "南澳街道"].includes(streetName ?? "")) return "dapeng";
+  if (streetName && DAPENG_STREET_NAMES.has(streetName)) return "dapeng";
   return DISTRICTS.find(({ name }) => name === districtName || name.replace(/(?:新区|区)$/, "") === districtName)?.id;
-}
-
-export function normalizeHousingName(name: string): string {
-  const digits = "〇一二三四五六七八九";
-  return name.normalize("NFKC").replace(/[()\s·-]/g, "")
-    .replace(/([一二三四五六七八九]?十[一二三四五六七八九]?|[一二三四五六七八九])(?=期|区)/g, (number) => {
-      if (!number.includes("十")) return String(digits.indexOf(number));
-      const [tens, units] = number.split("十");
-      return String((tens ? digits.indexOf(tens) : 1) * 10 + (units ? digits.indexOf(units) : 0));
-    });
 }
 
 export function centalineSearchUrl(name: string, districtId?: string) {
@@ -51,7 +44,14 @@ export function centalineSearchUrl(name: string, districtId?: string) {
   return url.toString();
 }
 
-type EstateSale = {
+export function fangSearchUrl(name: string) {
+  const url = new URL("https://m.fang.com/fangjia/sz_list_pinggu/");
+  url.searchParams.set("keyword", name);
+  url.searchParams.set("city", "sz");
+  return url.toString();
+}
+
+export type EstateSale = {
   name: string;
   areaName: string;
   date: string;
@@ -81,6 +81,23 @@ for (const [district, rows] of [...Object.entries(DISTRICT_SALE_ROWS), ...Object
 }
 for (const record of xixiangRecords) {
   addSale("baoan", { ...record, areaName: "西乡", source: CENTALINE }, record.aliases);
+}
+
+// Publicly displayed contract records provide a fallback when the source is temporarily unreachable.
+const fangRecords: [district: string, name: string, areaName: string, date: string, total: number, area: number, id: string, aliases?: string[]][] = [
+  ["dapeng", "深圳卓越城·蔚蓝铂樾府", "葵涌", "2026-10-23", 157, 85.51, "2810138220", ["卓越蔚蓝铂樾府", "蔚蓝铂樾府"]],
+  ["dapeng", "金海滩别墅", "葵涌", "2026-10-21", 121, 81.30, "2810709384"],
+  ["baoan", "上合花园一期", "新安", "2026-10-04", 222, 47.47, "2811170110"],
+  ["baoan", "创业二村", "新安", "2026-09-30", 373, 98, "2810286332"],
+  ["baoan", "花样年花郡家园", "宝安中心区", "2026-09-13", 242, 40.31, "2810639188", ["花样年花郡"]],
+  ["futian", "宝生Midtown", "石厦", "2026-09-07", 731, 83.56, "2810972640"],
+  ["luohu", "港澳8号", "东门", "2026-09-19", 148, 51.62, "2810688222"],
+  ["luohu", "风格名苑", "蔡屋围", "2026-04-26", 208, 44.32, "2810102842"],
+];
+
+for (const [district, name, areaName, date, total, area, id, aliases] of fangRecords) {
+  addSale(district, { name, areaName, date, total, area, source: "房天下",
+    url: `https://m.fang.com/xiaoqu/sz/${id}.html` }, aliases);
 }
 
 export function latestEstateSale(name: string, districtName: string, streetName?: string, address = "") {

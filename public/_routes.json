@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/_AMapService/*"],
+  "include": ["/_AMapService/*", "/api/housing-sale"],
   "exclude": []
 }
