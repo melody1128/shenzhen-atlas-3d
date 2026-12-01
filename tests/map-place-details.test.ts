@@ -51,6 +51,7 @@ describe("place-level price references", () => {
     expect(isNamedVillage("大芬油画村", "龙岗区")).toBe(true);
     expect(isNamedVillage("大芬村", "福田区")).toBe(false);
     expect(latestEstateSale("卓越蔚蓝铂樾府", "龙岗区", "葵涌街道")?.source).toBe("房天下");
+    expect(latestEstateSale("益田村", "福田区")).toMatchObject({ date: "2026-10-19", total: 430, area: 75.66, source: "房天下" });
     const url = new URL(centalineSearchUrl("承翰半山海", "dapeng"));
     expect(url.pathname).toBe("/chengjiao/dapengxinqu/");
     expect(url.searchParams.get("key")).toBe("承翰半山海");

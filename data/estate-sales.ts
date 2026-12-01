@@ -84,20 +84,37 @@ for (const record of xixiangRecords) {
 }
 
 // Publicly displayed contract records provide a fallback when the source is temporarily unreachable.
-const fangRecords: [district: string, name: string, areaName: string, date: string, total: number, area: number, id: string, aliases?: string[]][] = [
-  ["dapeng", "深圳卓越城·蔚蓝铂樾府", "葵涌", "2026-10-23", 157, 85.51, "2810138220", ["卓越蔚蓝铂樾府", "蔚蓝铂樾府"]],
-  ["dapeng", "金海滩别墅", "葵涌", "2026-10-21", 121, 81.30, "2810709384"],
-  ["baoan", "上合花园一期", "新安", "2026-10-04", 222, 47.47, "2811170110"],
-  ["baoan", "创业二村", "新安", "2026-09-30", 373, 98, "2810286332"],
-  ["baoan", "花样年花郡家园", "宝安中心区", "2026-09-13", 242, 40.31, "2810639188", ["花样年花郡"]],
-  ["futian", "宝生Midtown", "石厦", "2026-09-07", 731, 83.56, "2810972640"],
-  ["luohu", "港澳8号", "东门", "2026-09-19", 148, 51.62, "2810688222"],
-  ["luohu", "风格名苑", "蔡屋围", "2026-04-26", 208, 44.32, "2810102842"],
+const fangRecords: [district: string, name: string, areaName: string, date: string, total: number, area: number, sourcePath: string, aliases?: string[]][] = [
+  ["dapeng", "深圳卓越城·蔚蓝铂樾府", "葵涌", "2026-10-23", 157, 85.51, "/xiaoqu/sz/2810138220.html", ["卓越蔚蓝铂樾府", "蔚蓝铂樾府"]],
+  ["dapeng", "金海滩别墅", "葵涌", "2026-10-21", 121, 81.30, "/xiaoqu/sz/2810709384.html"],
+  ["baoan", "上合花园一期", "新安", "2026-10-04", 222, 47.47, "/xiaoqu/sz/2811170110.html"],
+  ["baoan", "创业二村", "新安", "2026-09-30", 373, 98, "/xiaoqu/sz/2810286332.html"],
+  ["baoan", "花样年花郡家园", "宝安中心区", "2026-09-13", 242, 40.31, "/xiaoqu/sz/2810639188.html", ["花样年花郡"]],
+  ["futian", "宝生Midtown", "石厦", "2026-09-07", 731, 83.56, "/xiaoqu/sz/2810972640.html"],
+  ["luohu", "港澳8号", "东门", "2026-09-19", 148, 51.62, "/xiaoqu/sz/2810688222.html"],
+  ["luohu", "风格名苑", "蔡屋围", "2026-04-26", 208, 44.32, "/xiaoqu/sz/2810102842.html"],
+  ["dapeng", "花样年家天下", "葵涌", "2026-06-28", 225, 112.09, "/chengjiao/sz/EX_3527526.html"],
+  ["futian", "益田村", "石厦", "2026-10-19", 430, 75.66, "/chengjiao/sz/EX_3732819.html"],
+  ["dapeng", "东丽观海山庄", "葵涌", "2026-09-17", 590, 303.66, "/chengjiao/sz/EX_3655645.html"],
+  ["futian", "园岭新村", "上步", "2026-10-24", 510, 89.34, "/chengjiao/sz/EX_3742540.html"],
+  ["futian", "彩田村", "莲花", "2026-06-29", 708, 90, "/chengjiao/sz/EX_3527777.html"],
+  ["longhua", "星河丹堤", "民治", "2026-10-13", 1280, 175, "/chengjiao/sz/EX_3725033.html"],
+  ["longgang", "茂业城", "布吉", "2026-10-25", 100, 57.04, "/chengjiao/sz/EX_3742619.html"],
+  ["longgang", "布吉中心花园", "布吉", "2026-10-25", 278, 89.65, "/chengjiao/sz/EX_3742656.html"],
+  ["nanshan", "前海花园", "前海", "2026-07-27", 397, 77.81, "/chengjiao/sz/EX_3577891.html"],
+  ["nanshan", "华润城润府三期", "科技园", "2026-10-19", 380, 60, "/chengjiao/sz/EX_3732895.html"],
+  ["nanshan", "南国丽城", "西丽", "2026-10-11", 596, 105.73, "/chengjiao/sz/EX_3724865.html"],
+  ["luohu", "翠竹苑", "翠竹", "2026-06-13", 206, 49.05, "/chengjiao/sz/EX_3511371.html"],
+  ["luohu", "嘉宝田花园", "笋岗", "2026-10-21", 515, 87.25, "/chengjiao/sz/EX_3733175.html"],
+  ["luohu", "鸿翔花园", "宝安南", "2026-10-08", 820, 138.67, "/chengjiao/sz/EX_3715510.html"],
+  ["pingshan", "万科金域东郡", "坪山", "2026-10-13", 185, 89.14, "/chengjiao/sz/EX_3725073.html"],
+  ["pingshan", "深业东城上邸", "坪山", "2026-09-26", 205, 88.64, "/chengjiao/sz/EX_3698408.html"],
+  ["guangming", "正兆景嘉园", "光明", "2026-10-24", 228, 89.15, "/chengjiao/sz/EX_3742567.html"],
 ];
 
-for (const [district, name, areaName, date, total, area, id, aliases] of fangRecords) {
+for (const [district, name, areaName, date, total, area, sourcePath, aliases] of fangRecords) {
   addSale(district, { name, areaName, date, total, area, source: "房天下",
-    url: `https://m.fang.com/xiaoqu/sz/${id}.html` }, aliases);
+    url: `https://m.fang.com${sourcePath}` }, aliases);
 }
 
 export function latestEstateSale(name: string, districtName: string, streetName?: string, address = "") {
