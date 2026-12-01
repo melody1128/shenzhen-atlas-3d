@@ -5,7 +5,8 @@ import { Bookmark, Check, ChevronRight, CircleDollarSign, ExternalLink, Flag, Lo
 import { CURATED_PLACE_BY_ID } from "@/data/places";
 import { DISTRICT_BY_ID, STREET_BY_ID } from "@/data/districts";
 import { COMMUNITY_SOURCE, communitiesOfStreet } from "@/data/communities";
-import { latestEstateSale } from "@/data/estate-sales";
+import { centalineSearchUrl, housingDistrictId, latestEstateSale } from "@/data/estate-sales";
+import { estatePriceReference, fangSearchUrl, villagePriceReference } from "@/data/housing-references";
 import { knownPlaceProfile, placeIntro } from "@/data/place-notes";
 import { PLACE_BADGES } from "@/lib/map/places";
 import { formatDistance } from "@/lib/geo/distance";
@@ -72,7 +73,8 @@ export function DetailPanel({ selection, expanded, onToggleExpanded, onClose, on
         ? { id: `${street.id}:${selection.communityName}`, name: selection.communityName, category: "社区", districtName: district.name, kind: selection.kind, district, street, place: selection.place, loading: selection.resolving, error: selection.error ?? "" }
         : null;
     }
-    const district = Array.from(DISTRICT_BY_ID.values()).find((item) => selection.place.districtName.includes(item.name.replace(/区|新区/g, "")));
+    const districtId = housingDistrictId(selection.place.districtName, selection.place.streetName);
+    const district = districtId ? DISTRICT_BY_ID.get(districtId) : undefined;
     return { id: selection.place.id, name: selection.place.name, category: selection.place.category, districtName: selection.place.districtName, kind: selection.kind, district, place: selection.place, loading: false, error: "" };
   }, [selection]);
 
@@ -80,17 +82,21 @@ export function DetailPanel({ selection, expanded, onToggleExpanded, onClose, on
   const target: ExploreTarget = { id: details.id, name: details.name, category: details.category, districtName: details.districtName, place: details.place };
   const record = records[details.id];
   const isEstate = details.category === "住宅小区";
-  const sale = isEstate ? latestEstateSale(details.name, details.districtName) : undefined;
-  const profile = knownPlaceProfile(details.name, details.districtName, details.category,
-    details.place?.streetName ?? details.curated?.requiredStreet);
+  const isVillage = details.category === "城中村";
+  const streetName = details.place?.streetName || details.curated?.requiredStreet;
+  const profile = knownPlaceProfile(details.name, details.districtName, details.category, streetName);
   const mappedAddress = details.place?.address;
   const location = ["街道", "社区"].includes(details.category)
     ? `深圳市${details.districtName}${details.street?.name ?? ""}${details.kind === "community" ? details.name : ""}`
     : mappedAddress
       ? mappedAddress.startsWith("深圳") ? mappedAddress : `深圳市${mappedAddress.includes(details.districtName) ? "" : details.districtName}${mappedAddress}`
       : `深圳市${details.districtName}${details.curated?.areaName === "西乡" ? "西乡街道" : details.curated?.areaName ?? ""}${details.kind === "district" ? "" : details.name}`;
-  const address = details.category === "城中村" ? profile?.address ?? location : mappedAddress ? location : profile?.address ?? location;
-  const intro = profile?.summary ?? placeIntro(details.category);
+  const address = isVillage ? profile?.address ?? location : mappedAddress ? location : profile?.address ?? location;
+  const intro = profile?.summary ?? placeIntro(details.category, details.name,
+    details.districtName ? `${details.districtName}${streetName ?? ""}` : streetName, details.place?.rawType);
+  const sale = isEstate || isVillage ? latestEstateSale(details.name, details.districtName, streetName, address) : undefined;
+  const priceReference = !sale && (isVillage ? villagePriceReference(details.name, details.districtName, streetName)
+    : isEstate ? estatePriceReference(details.name, details.districtName, streetName) : undefined);
   const badge = PLACE_BADGES[details.category as PlaceCategory];
 
   const loadNearby = async () => {
@@ -141,29 +147,27 @@ export function DetailPanel({ selection, expanded, onToggleExpanded, onClose, on
         {details.loading && <div className="detail-loading"><LoaderCircle className="spin" size={18} /><span>正在通过真实地图核验位置与地址…</span></div>}
         {details.error && <div className="data-warning">{details.error}</div>}
 
-        {details.category === "城中村" && (
+        {(isEstate || isVillage) && (
           <section className="detail-section price-section">
-            <div className="section-title-row"><h2>村内房价参考</h2><CircleDollarSign size={17} /></div>
-            {profile?.villagePrice ? (
-              <>
-                <strong className="price-value">约 {(profile.villagePrice.sqm / 10_000).toFixed(2)} 万元/㎡</strong>
-                <p>{profile.villagePrice.month} · 平台参考均价 · 成交口径未披露</p>
-                <a className="estate-price-source" href={profile.villagePrice.url} target="_blank" rel="noreferrer">58同城爱房 · 房价走势 <ExternalLink size={12} /></a>
-              </>
-            ) : <p>暂无可核实的村内房价参考。</p>}
-          </section>
-        )}
-
-        {isEstate && (
-          <section className="detail-section price-section">
-            <div className="section-title-row"><h2>小区房价参考</h2><CircleDollarSign size={17} /></div>
+            <div className="section-title-row"><h2>{isVillage ? "村内房价参考" : "小区房价参考"}</h2><CircleDollarSign size={17} /></div>
             {sale ? (
               <>
                 <strong className="price-value">约 {sale.perSquareMetre.toFixed(2)} 万元/㎡</strong>
-                <p>最近一笔公开成交 {sale.total} 万元 · {sale.area} ㎡ · {sale.date}</p>
+                <p>已核验的最近一笔公开成交 · {sale.date}</p>
+                <p>{sale.total} 万元 ÷ {sale.area} ㎡</p>
                 <a className="estate-price-source" href={sale.url} target="_blank" rel="noreferrer">{sale.source} · 单套成交记录 <ExternalLink size={12} /></a>
               </>
-            ) : <p>暂未收录这个小区的可核实成交记录。</p>}
+            ) : priceReference ? (
+              <>
+                <strong className="price-value">约 {(priceReference.sqm / 10_000).toFixed(2)} 万元/㎡</strong>
+                <p>{priceReference.period} · 平台参考均价 · 成交口径未披露</p>
+                <a className="estate-price-source" href={priceReference.url} target="_blank" rel="noreferrer">{priceReference.source} · 房价资料 <ExternalLink size={12} /></a>
+              </>
+            ) : <p>暂未找到这个地点可核实的公开成交或参考均价。</p>}
+            {!sale && <div className="price-lookup-links">
+              <a className="estate-price-source" href={centalineSearchUrl(details.name, details.district?.id)} target="_blank" rel="noreferrer">查中原成交 <ExternalLink size={12} /></a>
+              <a className="estate-price-source" href={fangSearchUrl(details.district?.name ?? details.districtName, details.name)} target="_blank" rel="noreferrer">查房天下房源 <ExternalLink size={12} /></a>
+            </div>}
           </section>
         )}
 

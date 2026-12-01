@@ -304,26 +304,50 @@ export class ShenzhenMapService {
     const cached = this.resolvedAddresses.get(place.id);
     if (cached) return cached;
 
+    const baseAddress = place.address.replace(/^(广东省)?深圳市/, "");
+    const addressWithoutDistrict = place.districtName && baseAddress.startsWith(place.districtName)
+      ? baseAddress.slice(place.districtName.length) : baseAddress;
+    const hasAddress = Boolean(addressWithoutDistrict && addressWithoutDistrict !== place.name);
+    const poiDetail = !hasAddress && place.id.startsWith("amap-")
+      ? new Promise<AMap.Poi | undefined>((resolve) => {
+        const timer = window.setTimeout(() => resolve(undefined), 4400);
+        new AMap.PlaceSearch({ city: "深圳", citylimit: true, pageSize: 1 }).getDetails(place.id.slice(5), (status, result) => {
+          window.clearTimeout(timer);
+          resolve(status === "complete" ? result?.poiList?.pois?.find((poi) => `amap-${poi.id}` === place.id) : undefined);
+        });
+      }).catch(() => undefined)
+      : Promise.resolve(undefined);
+
     const lookup = new Promise<AtlasPlace>((resolve) => {
       const timer = window.setTimeout(() => {
         this.resolvedAddresses.delete(place.id);
         resolve(place);
       }, 8500);
-      new AMap.Geocoder({ city: "深圳" }).getAddress([place.location.lng, place.location.lat], (status, response) => {
+      new AMap.Geocoder({ city: "深圳" }).getAddress([place.location.lng, place.location.lat], async (status, response) => {
+        const detail = await poiDetail;
         window.clearTimeout(timer);
-        const component = response.regeocode?.addressComponent;
-        const districtName = component?.district || place.districtName;
+        const component = status === "complete" ? response?.regeocode?.addressComponent : undefined;
+        const districtName = component?.district || detail?.adname || place.districtName;
         const streetName = component?.township || undefined;
-        if (status !== "complete" || !districtName) {
+        if ((!component && !detail) || !districtName) {
           this.resolvedAddresses.delete(place.id);
           resolve(place);
           return;
         }
-        let rest = place.address.replace(/^(广东省)?深圳市/, "");
+        const detailAddress = typeof detail?.address === "string" ? detail.address.trim() : "";
+        const nearbyRoad = typeof component?.streetNumber?.street === "string" ? component.streetNumber.street : "";
+        let rest = detailAddress || (hasAddress ? addressWithoutDistrict : nearbyRoad ? `${nearbyRoad}附近 · ${place.name}` : place.name);
+        rest = rest.replace(/^(广东省)?深圳市/, "");
         if (place.districtName && rest.startsWith(place.districtName)) rest = rest.slice(place.districtName.length);
         if (rest.startsWith(districtName)) rest = rest.slice(districtName.length);
         const streetPrefix = streetName && !rest.startsWith(streetName) ? streetName : "";
-        resolve({ ...place, districtName, streetName, address: `深圳市${districtName}${streetPrefix}${rest || place.name}` });
+        resolve({
+          ...place,
+          districtName,
+          streetName,
+          address: `深圳市${districtName}${streetPrefix}${rest || place.name}`,
+          rawType: detail?.type || place.rawType,
+        });
       });
     });
     this.resolvedAddresses.set(place.id, lookup);

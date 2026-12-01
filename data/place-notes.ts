@@ -15,7 +15,6 @@ const profiles = [
     address: "深圳市宝安区西乡街道麻布新村",
     summary: "坪洲地铁站B口附近的居民村落，位于新湖路一带。",
     source: { name: "乐有家小区资料", url: "https://shenzhen.leyoujia.com/xq/detail/14789.html" },
-    villagePrice: { sqm: 14_847, month: "2026-10", url: "https://mfang.58.com/sz/xinfang/xq102413242/fangjia/" },
   },
   {
     names: ["高树围新村", "共乐高树围新村", "高树围村"],
@@ -23,7 +22,6 @@ const profiles = [
     address: "深圳市宝安区西乡街道高树围新村",
     summary: "宝安大道附近的西乡居民村落。平台资料将其物业类型列为自建房。",
     source: { name: "58同城爱房小区资料", url: "https://mfang.58.com/sz/xinfang/xq103124471/fangjia/" },
-    villagePrice: { sqm: 18_584, month: "2026-11", url: "https://mfang.58.com/sz/xinfang/xq103124471/fangjia/" },
   },
 ];
 
@@ -53,6 +51,23 @@ export function knownPlaceProfile(name: string, districtName: string, category: 
     (!profile.requiredStreet || profile.requiredStreet === streetName));
 }
 
-export function placeIntro(category: string) {
-  return categoryIntros[category as PlaceCategory];
+export function placeIntro(category: string, name: string, locality?: string, rawType?: string) {
+  const general = categoryIntros[category as PlaceCategory];
+  if (!general) return undefined;
+
+  if (category === "政务设施") {
+    if (/税务局|办税服务厅/.test(name)) return "税务机关或办税服务地点，可办理相关涉税事项。";
+    if (/公积金/.test(name)) return "住房公积金管理或业务办理地点。";
+    if (/街道办事处/.test(name)) return "街道办事处，负责辖区的基层行政工作。";
+    if (/社区工作站|居委会|居民委员会/.test(name)) return "社区基层服务机构，面向所在社区居民。";
+  }
+  if (category === "学校") {
+    const schoolType = rawType?.split(/[;|]/).find((type) => ["小学", "中学", "高等院校", "职业技术学校"].includes(type));
+    if (schoolType) return `高德地图标注的${schoolType}校址。`;
+  }
+  if (category === "银行" && /大厦|总部/.test(name)) return "银行办公建筑，高德地图以该楼名标注。";
+  if (locality && ["购物中心", "办公楼", "企业总部", "幼儿园", "城中村"].includes(category)) {
+    return `位于${locality}。${general}`;
+  }
+  return general;
 }

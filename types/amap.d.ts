@@ -86,13 +86,14 @@ declare namespace AMap {
   class PlaceSearch {
     constructor(options: { city: string; citylimit: boolean; pageSize: number; extensions?: string; type?: string });
     search(keyword: string, callback: (status: string, result: PlaceSearchResult) => void): void;
+    getDetails(id: string, callback: (status: string, result: PlaceSearchResult) => void): void;
     searchNearBy(keyword: string, center: LngLatTuple, radius: number, callback: (status: string, result: PlaceSearchResult) => void): void;
   }
 
   class Geocoder {
     constructor(options: { city: string });
     getAddress(location: LngLatTuple, callback: (status: string, result: {
-      regeocode?: { addressComponent?: { district?: string; township?: string } };
+      regeocode?: { addressComponent?: { district?: string; township?: string; streetNumber?: { street?: string } } };
     }) => void): void;
   }
 

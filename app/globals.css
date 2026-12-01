@@ -228,11 +228,14 @@ button:disabled {
   color: var(--faint);
 }
 
-.search-field kbd {
-  color: var(--faint);
-  font-family: inherit;
+.search-submit {
+  flex: 0 0 auto;
+  padding: 5px 4px;
+  color: var(--accent);
   font-size: 12px;
 }
+
+.search-submit:disabled { opacity: 0.55; }
 
 .search-results {
   position: absolute;
@@ -326,17 +329,6 @@ button:disabled {
 
 .search-empty small {
   color: var(--faint);
-}
-
-.search-more {
-  width: 100%;
-  padding: 10px;
-  color: var(--accent);
-  background: var(--surface);
-  border: 0;
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 11px;
 }
 
 .top-actions {
@@ -2010,10 +2002,6 @@ button:disabled {
     font-size: 12px;
   }
 
-  .search-field kbd {
-    display: none;
-  }
-
   .search-results {
     position: fixed;
     top: calc(57px + env(safe-area-inset-top));
@@ -2411,6 +2399,17 @@ button:disabled {
   font-size: 12px;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.price-lookup-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 8px;
+}
+
+.price-lookup-links a {
+  min-height: 34px;
 }
 
 .place-address {

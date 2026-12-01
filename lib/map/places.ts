@@ -1,3 +1,4 @@
+import { isNamedVillage } from "@/data/housing-references";
 import type { PlaceCategory } from "@/types/atlas";
 
 export const PLACE_BADGES: Record<PlaceCategory, { glyph: string; color: string }> = {
@@ -19,22 +20,22 @@ export const PLACE_BADGES: Record<PlaceCategory, { glyph: string; color: string 
   "其他地点": { glyph: "点", color: "#c9dbd7" },
 };
 
-export function classifyPlace(poi: Pick<AMap.Poi, "name" | "type" | "typecode">): PlaceCategory | null {
-  const { name, type = "", typecode = "" } = poi;
+export function classifyPlace(poi: Pick<AMap.Poi, "name" | "type" | "typecode" | "adname">): PlaceCategory | null {
+  const { name, type = "", typecode = "", adname = "" } = poi;
   const codes = typecode.split("|");
   const code = codes[0] ?? "";
   const namedTower = /(?:大厦|写字楼|中心|广场|总部)[\s·-]*[A-Z][座栋]$/i.test(name);
   if ((!namedTower && /(?:[A-Z]?\d+[A-Z]?|[一二三四五六七八九十百]+)(?:号楼|栋|座|单元)(?:\s*[A-Z][栋座])?$|^[A-Z][栋座]$/i.test(name)) ||
-    /(?:门店|维修|烧鹅|餐馆|咖啡|便利店|零食店|小卖部|停车场|服务台|自助银行|ATM|客运上车点|(?:店|酒店|公寓|宿舍)[)）]?$)/i.test(name)) return null;
+    /(?:门店|维修|烧鹅|餐馆|咖啡|便利店|零食店|小卖部|停车场|服务台|自助银行|ATM|客运上车点|(?:店|酒店|宿舍)[)）]?$)/i.test(name)) return null;
 
   if (codes.includes("060101") || /购物中心/.test(type)) return "购物中心";
   if (code === "150500" || /;地铁站;地铁站/.test(type)) return "地铁站";
   if (code === "150501" || /;地铁站;出入口/.test(type)) return null;
   if (/^(150200|150203)$/.test(code) || /火车站;火车站/.test(type)) return "铁路车站";
-  if (name === "麻布邨") return "城中村";
-  if ((code === "190108" || code === "190109" || /村庄级地名|村组级地名/.test(type) ||
-    /(?:新[一二三四五六七八九十1-9]?村|老村|旧村|围村)$/.test(name)) && /村/.test(name)) return "城中村";
-  if (!/社区$|公寓(?:[A-Z]座)?$|[路街道巷]\d+(?:-\d+)?号/i.test(name) && (codes.includes("120302") || /住宅小区/.test(type))) return "住宅小区";
+  if (name === "麻布邨" || /围(?:老|旧|新)?村$/.test(name) || isNamedVillage(name, adname)) return "城中村";
+  if ((code === "190108" || code === "190109" || /村庄级地名|村组级地名/.test(type)) && /[村邨]|社区$/.test(name)) return "城中村";
+  if (!/社区$|[路街道巷]\d+(?:-\d+)?号/i.test(name) && (codes.includes("120302") || /住宅小区/.test(type))) return "住宅小区";
+  if (/(?:新[一二三四五六七八九十1-9]?村|老村|旧村)$/.test(name) && /^(1203|1901)/.test(code)) return "城中村";
   if ((/^17|^1202|^1601/.test(code) || /公司企业|楼宇|银行/.test(type)) &&
     /总部(?:大厦|基地|中心|园区|办公楼)?(?:[\s·-]*[A-Z]座)?$|总行(?:大厦)?$/.test(name)) return "企业总部";
   if (/^1601/.test(code) || /金融保险服务;银行;/.test(type)) return "银行";

@@ -1,7 +1,14 @@
-const XIXIANG = "https://sz.centanet.com/chengjiao/xixiang/";
-const CENTALINE = "深圳中原地产";
+import { DISTRICTS } from "@/data/districts";
+import { DISTRICT_SALE_ROWS, LATER_SALE_ROWS } from "@/data/city-estate-sales";
 
-const records = [
+const CENTALINE_DEALS = "https://sz.centanet.com/chengjiao/";
+const XIXIANG = `${CENTALINE_DEALS}xixiang/`;
+const CENTALINE = "深圳中原地产";
+const mapAliases = new Map<string, string[]>([
+  ["nanshan:俊峰丽舍花园", ["俊峰丽舍"]],
+]);
+
+const xixiangRecords = [
   { name: "万科都会四季花园", aliases: ["万科都会四季"], date: "2026-10-25", total: 436, area: 77.32, url: XIXIANG },
   { name: "榕江壹号院", aliases: [], date: "2026-10-22", total: 940, area: 120.32, url: XIXIANG },
   { name: "香缇湾花园", aliases: ["香缇湾", "中熙香缇湾"], date: "2026-09-20", total: 595, area: 89.21, url: XIXIANG },
@@ -21,15 +28,74 @@ const records = [
   { name: "碧海富通城（五期）", aliases: ["碧海富通城五期", "富通城五期"], date: "2026-03-17", total: 457, area: 86.61, url: "https://sz.centanet.com/chengjiao/baoan/c3c8c2/" },
 ];
 
-function normalize(name: string): string {
-  return name.normalize("NFKC").replace(/[()\s·-]/g, "");
+export function housingDistrictId(districtName: string, streetName?: string) {
+  // Some maps report Dapeng under Longgang because Dapeng is a functional district.
+  if (["葵涌街道", "大鹏街道", "南澳街道"].includes(streetName ?? "")) return "dapeng";
+  return DISTRICTS.find(({ name }) => name === districtName || name.replace(/(?:新区|区)$/, "") === districtName)?.id;
 }
 
-export function latestEstateSale(name: string, districtName: string) {
-  if (districtName !== "宝安区" && districtName !== "宝安") return undefined;
-  const key = normalize(name);
-  const record = records
-    .filter((entry) => [entry.name, ...entry.aliases].some((alias) => normalize(alias) === key))
-    .sort((a, b) => b.date.localeCompare(a.date))[0];
-  return record && { ...record, perSquareMetre: record.total / record.area, source: CENTALINE };
+export function normalizeHousingName(name: string): string {
+  const digits = "〇一二三四五六七八九";
+  return name.normalize("NFKC").replace(/[()\s·-]/g, "")
+    .replace(/([一二三四五六七八九]?十[一二三四五六七八九]?|[一二三四五六七八九])(?=期|区)/g, (number) => {
+      if (!number.includes("十")) return String(digits.indexOf(number));
+      const [tens, units] = number.split("十");
+      return String((tens ? digits.indexOf(tens) : 1) * 10 + (units ? digits.indexOf(units) : 0));
+    });
+}
+
+export function centalineSearchUrl(name: string, districtId?: string) {
+  const path = districtId ? `${districtId === "dapeng" ? "dapengxinqu" : districtId}/` : "";
+  const url = new URL(path, CENTALINE_DEALS);
+  url.searchParams.set("key", name);
+  return url.toString();
+}
+
+type EstateSale = {
+  name: string;
+  areaName: string;
+  date: string;
+  total: number;
+  area: number;
+  url: string;
+  source: string;
+};
+
+const byPlace = new Map<string, EstateSale[]>();
+function addSale(district: string, sale: EstateSale, aliases: string[] = []) {
+  for (const name of new Set([sale.name, ...aliases].map(normalizeHousingName))) {
+    const key = `${district}:${name}`;
+    const matches = byPlace.get(key) ?? [];
+    matches.push(sale);
+    byPlace.set(key, matches);
+  }
+}
+
+for (const [district, rows] of [...Object.entries(DISTRICT_SALE_ROWS), ...Object.entries(LATER_SALE_ROWS)]) {
+  for (const [name, areaName, date, total, area, page] of rows) {
+    addSale(district === "dapengxinqu" ? "dapeng" : district, {
+      name, areaName, date, total, area, source: CENTALINE,
+      url: page === 0 ? CENTALINE_DEALS : `${CENTALINE_DEALS}${district}/${page ? `g${page}/` : ""}`,
+    }, mapAliases.get(`${district}:${name}`));
+  }
+}
+for (const record of xixiangRecords) {
+  addSale("baoan", { ...record, areaName: "西乡", source: CENTALINE }, record.aliases);
+}
+
+export function latestEstateSale(name: string, districtName: string, streetName?: string, address = "") {
+  const district = housingDistrictId(districtName, streetName);
+  if (!district) return undefined;
+  const candidates = byPlace.get(`${district}:${normalizeHousingName(name)}`) ?? [];
+  if (!candidates.length) return undefined;
+
+  const areas = new Set(candidates.map((sale) => sale.areaName));
+  const matches = areas.size <= 1 ? candidates : candidates.filter(
+    ({ areaName }) => streetName === `${areaName}街道` ||
+      address.replace(/^深圳市/, "").replace(districtName, "").includes(areaName),
+  );
+  if (new Set(matches.map((sale) => sale.areaName)).size !== 1) return undefined;
+
+  const latest = matches.reduce((best, sale) => sale.date > best.date ? sale : best);
+  return { ...latest, perSquareMetre: latest.total / latest.area };
 }

@@ -19,30 +19,29 @@ export function SearchBox({ mapReady, onSelect, onPlaceSelect, onRemoteSearch }:
   const [loading, setLoading] = useState(false);
   const [remoteError, setRemoteError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const searchRequest = useRef(0);
   const localResults = useMemo(() => searchLocalEntries(query), [query]);
 
   const submit = async () => {
     if (!query.trim()) return;
-    if (localResults[0]) {
-      onSelect(localResults[0]);
-      setOpen(false);
-      inputRef.current?.blur();
-      return;
-    }
+    setOpen(true);
+    inputRef.current?.blur();
     if (!mapReady) {
-      setRemoteError("本地目录没有匹配项；连接真实地图后可继续检索深圳 POI。");
+      setRemoteError("地图服务尚未连接。可以先使用目录中的结果。");
       return;
     }
+    const request = ++searchRequest.current;
     setLoading(true);
     setRemoteError("");
     try {
       const places = await onRemoteSearch(query.trim());
+      if (request !== searchRequest.current) return;
       setRemotePlaces(places);
-      if (!places.length) setRemoteError("未找到匹配地点，请尝试更完整的名称。 ");
+      if (!places.length && !localResults.length) setRemoteError("未找到匹配地点，请尝试更完整的名称。");
     } catch (error) {
-      setRemoteError(error instanceof Error ? error.message : "搜索暂时不可用");
+      if (request === searchRequest.current) setRemoteError(error instanceof Error ? error.message : "搜索暂时不可用");
     } finally {
-      setLoading(false);
+      if (request === searchRequest.current) setLoading(false);
     }
   };
 
@@ -69,23 +68,33 @@ export function SearchBox({ mapReady, onSelect, onPlaceSelect, onRemoteSearch }:
         <input
           ref={inputRef}
           value={query}
-          onChange={(event) => { setQuery(event.target.value); setRemotePlaces([]); setRemoteError(""); setOpen(true); }}
+          onChange={(event) => {
+            searchRequest.current += 1;
+            setQuery(event.target.value);
+            setRemotePlaces([]);
+            setRemoteError("");
+            setLoading(false);
+            setOpen(true);
+          }}
           onFocus={() => setOpen(true)}
           onKeyDown={(event) => { if (event.key === "Escape") { setOpen(false); inputRef.current?.blur(); } }}
-          placeholder="搜索街道、城中村、商场、地铁站…"
+          placeholder="搜索全深圳的小区、村、商场…"
+          enterKeyHint="search"
           role="combobox"
           aria-autocomplete="list"
           aria-label="全局地点搜索"
           aria-expanded={open}
           aria-controls="search-results"
         />
-        {loading ? <LoaderCircle className="spin" size={16} /> : <kbd>↵</kbd>}
+        <button className="search-submit" type="submit" disabled={!query.trim() || loading} aria-label="搜索全深圳">
+          {loading ? <LoaderCircle className="spin" size={15} /> : "搜索"}
+        </button>
       </form>
       {open && query.trim() && (
         <div className="search-results" id="search-results">
           <div className="search-results-head">
             <span>{remotePlaces.length ? "地图检索结果" : "深圳目录"}</span>
-            <small>{localResults.length} 个本地匹配</small>
+            <small>{remotePlaces.length + localResults.length} 个结果</small>
           </div>
           {localResults.map((entry) => (
             <button key={`${entry.kind}-${entry.id}`} type="button" className="search-result" onClick={() => chooseLocal(entry)}>
@@ -103,18 +112,9 @@ export function SearchBox({ mapReady, onSelect, onPlaceSelect, onRemoteSearch }:
           ))}
           {(remoteError || (!localResults.length && !remotePlaces.length && !loading)) && (
             <div className="search-empty">
-              <p>{remoteError || "按回车检索更多真实地点"}</p>
+              <p>{remoteError || "点「搜索」查询深圳地图"}</p>
               {!mapReady && !remoteError && <small>当前仅搜索官方区划与内置真实地名线索。</small>}
             </div>
-          )}
-          {localResults.length > 0 && !remotePlaces.length && (
-            <button type="button" className="search-more" onClick={() => { setRemotePlaces([]); void (async () => {
-              if (!mapReady) { setRemoteError("配置地图 Key 后可检索更多真实 POI。"); return; }
-              setLoading(true);
-              try { setRemotePlaces(await onRemoteSearch(query.trim())); }
-              catch (error) { setRemoteError(error instanceof Error ? error.message : "搜索失败"); }
-              finally { setLoading(false); }
-            })(); }}>在地图服务中搜索“{query}”</button>
           )}
         </div>
       )}
