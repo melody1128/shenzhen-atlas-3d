@@ -48,7 +48,8 @@ export function MetroDialog({ onClose, onStation }: Props) {
     const dialog = dialogRef.current;
     dialog?.showModal();
     const receive = (event: MessageEvent) => {
-      if (event.origin !== location.origin || event.source !== frame.current?.contentWindow || event.data?.type !== "atlas:metro") return;
+      if (event.origin !== location.origin || event.source !== frame.current?.contentWindow || event.data?.type !== "atlas:metro" ||
+        event.data.city !== city.subwayCode) return;
       if (event.data.status === "ready" || event.data.status === "error") setState(event.data.status);
       if (Array.isArray(event.data.lines) && event.data.lines.length) setLines(event.data.lines as MetroLine[]);
       if (event.data.locations && typeof event.data.locations === "object") {
@@ -62,7 +63,7 @@ export function MetroDialog({ onClose, onStation }: Props) {
       dialog?.close();
       window.removeEventListener("message", receive);
     };
-  }, []);
+  }, [city.subwayCode]);
 
   const updateEdges = () => {
     if (!strip.current) return;

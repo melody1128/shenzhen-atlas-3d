@@ -462,9 +462,11 @@ export class AtlasMapService {
     if (exit) return this.convertPoi(exit, "地铁站");
     if (location) {
       // The rail provider also supplies a station point for places without searchable exit POI.
+      const stationName = station.endsWith("站") ? station : `${station}站`;
+      const districtName = this.locateDistrictName(location.lng, location.lat);
       return {
-        id: `metro-${this.city.id}-${station}`, name: station.endsWith("站") ? station : `${station}站`, cityId: this.city.id,
-        category: "地铁站", address: station.endsWith("站") ? station : `${station}站`, districtName: "",
+        id: `metro-${this.city.id}-${station}`, name: stationName, cityId: this.city.id,
+        category: "地铁站", address: this.addressOf(this.city.addressPrefix, districtName, stationName), districtName,
         location, coordinateSystem: "GCJ-02", source: AMAP_SOURCE,
         updatedAt: new Date().toISOString(), confidence: "地图服务检索",
       };

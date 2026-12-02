@@ -10,7 +10,7 @@ const code = new URLSearchParams(location.search).get("city");
 const city = Object.hasOwn(networks, code) ? networks[code] : networks["4403"];
 document.title = `${city.name}地铁线路图`;
 const map = document.getElementById("subway-map");
-const report = (message) => parent.postMessage({ type: "atlas:metro", ...message }, location.origin);
+const report = (message) => parent.postMessage({ type: "atlas:metro", city: city.code, ...message }, location.origin);
 
 const timeout = setTimeout(() => report({ status: "error" }), 12_000);
 const failed = () => {
