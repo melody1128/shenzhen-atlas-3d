@@ -1,5 +1,6 @@
 import { DAPENG_STREET_NAMES, DISTRICTS } from "@/data/districts";
-import { DISTRICT_SALE_ROWS, LATER_SALE_ROWS } from "@/data/city-estate-sales";
+import { DISTRICT_SALE_ROWS, LATER_SALE_ROWS, RECENT_VERIFIED_ROWS } from "@/data/city-estate-sales";
+import { isRecentSaleDate } from "@/lib/housing/sale-date.mjs";
 import { normalizeHousingName } from "@/lib/housing/estate-name.mjs";
 
 export { normalizeHousingName };
@@ -71,7 +72,7 @@ function addSale(district: string, sale: EstateSale, aliases: string[] = []) {
   }
 }
 
-for (const [district, rows] of [...Object.entries(DISTRICT_SALE_ROWS), ...Object.entries(LATER_SALE_ROWS)]) {
+for (const [district, rows] of [...Object.entries(DISTRICT_SALE_ROWS), ...Object.entries(LATER_SALE_ROWS), ...Object.entries(RECENT_VERIFIED_ROWS)]) {
   for (const [name, areaName, date, total, area, page] of rows) {
     addSale(district === "dapengxinqu" ? "dapeng" : district, {
       name, areaName, date, total, area, source: CENTALINE,
@@ -117,7 +118,7 @@ for (const [district, name, areaName, date, total, area, sourcePath, aliases] of
     url: `https://m.fang.com${sourcePath}` }, aliases);
 }
 
-export function latestEstateSale(name: string, districtName: string, streetName?: string, address = "") {
+export function latestEstateSale(name: string, districtName: string, streetName?: string, address = "", today?: string) {
   const district = housingDistrictId(districtName, streetName);
   if (!district) return undefined;
   const candidates = byPlace.get(`${district}:${normalizeHousingName(name)}`) ?? [];
@@ -130,6 +131,8 @@ export function latestEstateSale(name: string, districtName: string, streetName?
   );
   if (new Set(matches.map((sale) => sale.areaName)).size !== 1) return undefined;
 
-  const latest = matches.reduce((best, sale) => sale.date > best.date ? sale : best);
+  const latest = matches.filter(({ date }) => isRecentSaleDate(date, today))
+    .reduce<EstateSale | undefined>((best, sale) => !best || sale.date > best.date ? sale : best, undefined);
+  if (!latest) return undefined;
   return { ...latest, perSquareMetre: latest.total / latest.area };
 }

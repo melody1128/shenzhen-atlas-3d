@@ -4,6 +4,8 @@ import { DISTRICT_SALE_ROWS } from "@/data/city-estate-sales";
 import { isNamedVillage } from "@/data/villages";
 import { DISTRICTS } from "@/data/districts";
 import { knownPlaceProfile } from "@/data/place-notes";
+import { readOpenShenzhenSale } from "@/lib/housing/sale-sources.mjs";
+import { isRecentSaleDate } from "@/lib/housing/sale-date.mjs";
 import { classifyPlace } from "@/lib/map/places";
 import { findFangEstate, readFangSale } from "@/lib/housing/fang-sales.mjs";
 
@@ -31,13 +33,21 @@ describe("institutions with mixed POI categories", () => {
 });
 
 describe("place-level price references", () => {
+  it("enforces a rolling six-calendar-month window including month-end and future dates", () => {
+    expect(isRecentSaleDate("2026-02-28", "2026-08-31")).toBe(true);
+    expect(isRecentSaleDate("2026-02-27", "2026-08-31")).toBe(false);
+    expect(isRecentSaleDate("2026-12-04", "2026-12-03")).toBe(false);
+    expect(isRecentSaleDate("2026-11-31", "2026-12-03")).toBe(false);
+    expect(latestEstateSale("圣淘沙骏园", "宝安区", undefined, "", "2026-12-03")?.date).not.toBe("2026-05-24");
+  });
+
   it("uses the exact Bao'an community and price per square metre from one sale", () => {
-    const sale = latestEstateSale("圣淘沙骏园", "宝安区");
+    const sale = latestEstateSale("圣淘沙骏园", "宝安区", undefined, "", "2026-06-01");
     expect(sale?.perSquareMetre).toBeCloseTo(6.39, 2);
     expect(sale?.date).toBe("2026-05-24");
     expect(latestEstateSale("圣淘沙骏园", "南山区")).toBeUndefined();
     expect(latestEstateSale("碧海富通城", "宝安区")).toBeUndefined();
-    expect(latestEstateSale("碧海富通城（五期）", "宝安区")?.total).toBe(457);
+    expect(latestEstateSale("碧海富通城（五期）", "宝安区", undefined, "", "2026-06-01")?.total).toBe(457);
   });
 
   it("keeps village names and verified estate sales independent", () => {
@@ -75,6 +85,17 @@ describe("place-level price references", () => {
     expect(findFangEstate(html, "春光花园", "futian")).toBeUndefined();
   });
 
+  it("checks the district and individual phase when reading the second public source", () => {
+    const row = (title: string, region: string, date: string, total: string) =>
+      `<tr><td>${date}</td><td>${region} · 西乡</td><td><strong>${title}</strong></td><td>3室 / 100㎡</td><td>—</td><td>${total}</td></tr>`;
+    const html = `<tbody>${row("测试花园二期", "宝安", "2026-11-09", "380万")}
+      ${row("测试花园一期", "南山", "2026-11-09", "370万")}
+      ${row("测试花园一期", "宝安", "2026-11-08", "3**万")}
+      ${row("测试花园一期", "宝安", "2026-10-28", "360万")}</tbody>`;
+    expect(readOpenShenzhenSale(html, "测试花园（一期）", "baoan", "西乡街道", "2026-12-03"))
+      .toMatchObject({ date: "2026-10-28", total: 360, area: 100 });
+  });
+
   it("uses the latest complete transaction and ignores masked prices, listings, and other phases", () => {
     const row = (name: string, date: string, price: string) => `<li><h3>${name}</h3><p>100㎡</p><p>签约时间：${date}</p><em>${price}</em>万</li>`;
     const html = `<p>挂牌价 <em>999</em>万</p><div class="houseList2 esf esfhistory"><ul>
@@ -83,7 +104,7 @@ describe("place-level price references", () => {
       ${row("春光花园一期", "2025-12-02", "4**")}
       ${row("春光花园二期", "2025-12-03", "600")}
       </ul></div>`;
-    expect(readFangSale(html, { id: "2810000001", title: "春光花园一期" })).toMatchObject({
+    expect(readFangSale(html, { id: "2810000001", title: "春光花园一期" }, "sz", "2025-12-05")).toMatchObject({
       date: "2025-12-01", total: 400, area: 100, source: "房天下",
     });
   });

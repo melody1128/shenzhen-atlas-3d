@@ -2,17 +2,19 @@
 
 import { useEffect, useState } from "react";
 import { CircleDollarSign, ExternalLink } from "lucide-react";
+import { isRecentSaleDate } from "@/lib/housing/sale-date.mjs";
+import { openShenzhenLookupUrl } from "@/lib/housing/sale-sources.mjs";
 import { centalineSearchUrl, fangSearchUrl, type EstateSale } from "@/data/estate-sales";
 
 const pendingSales = new Map<string, Promise<EstateSale | null>>();
 
-function lookupFangSale(query: string) {
+function lookupRecentSale(query: string) {
   const existing = pendingSales.get(query);
   if (existing) return existing;
 
   const lookup = fetch(`/api/housing-sale?${query}`)
     .then(async (response) => {
-      if (!response.ok) throw new Error("房天下公开成交查询暂未连接");
+      if (!response.ok) throw new Error("公开成交查询暂未连接");
       return await response.json() as EstateSale | null;
     })
     .finally(() => { pendingSales.delete(query); });
@@ -33,7 +35,7 @@ export function HousingSalePrice({ name, district, street, isVillage, knownSale 
   useEffect(() => {
     if (!query) return;
     let active = true;
-    void lookupFangSale(query).then(
+    void lookupRecentSale(query).then(
       (sale) => { if (active) setLastLookup({ query, sale }); },
       () => { if (active) setLastLookup({ query, unavailable: true }); },
     );
@@ -41,28 +43,29 @@ export function HousingSalePrice({ name, district, street, isVillage, knownSale 
   }, [query]);
 
   const lookup = lastLookup?.query === query ? lastLookup : undefined;
-  const remoteSale = lookup?.sale;
-  const sale = remoteSale && (!knownSale || remoteSale.date > knownSale.date) ? remoteSale : knownSale;
+  const sale = [lookup?.sale, knownSale].reduce<EstateSale | undefined>((best, item) =>
+    item && isRecentSaleDate(item.date) && (!best || item.date > best.date) ? item : best, undefined);
 
   return (
     <section className="detail-section price-section">
-      <div className="section-title-row"><h2>{isVillage ? "村内最近公开成交" : "小区最近公开成交"}</h2><CircleDollarSign size={17} /></div>
+      <div className="section-title-row"><h2>{isVillage ? "村内近半年公开成交" : "小区近半年公开成交"}</h2><CircleDollarSign size={17} /></div>
       {sale ? (
         <>
           <strong className="price-value">约 {(sale.total / sale.area).toFixed(2)} 万元/㎡</strong>
-          <p>签约日期 · {sale.date}</p>
+          <p>成交日期 · {sale.date}</p>
           <p>{sale.total} 万元 ÷ {sale.area} ㎡</p>
           <a className="estate-price-source" href={sale.url} target="_blank" rel="noreferrer">{sale.source} · 单套成交记录 <ExternalLink size={12} /></a>
         </>
       ) : (
         <p role="status">
-          {query && !lookup ? "正在查房天下公开成交…" : lookup?.unavailable ? "房天下暂未返回可核验记录，可去原站查看。"
-            : "暂未查到含日期、总价和面积的公开成交。"}
+          {query && !lookup ? "正在查询公开成交…" : lookup?.unavailable ? "部分来源暂不可用，目前没有可核验的近半年成交。"
+            : "暂未查到近半年内同时公开日期、总价和面积的成交。"}
         </p>
       )}
       {!sale && <div className="price-lookup-links">
         <a className="estate-price-source" href={centalineSearchUrl(name, district)} target="_blank" rel="noreferrer">查中原成交 <ExternalLink size={12} /></a>
         <a className="estate-price-source" href={fangSearchUrl(name)} target="_blank" rel="noreferrer">查房天下小区 <ExternalLink size={12} /></a>
+        <a className="estate-price-source" href={openShenzhenLookupUrl(name).href} target="_blank" rel="noreferrer">查深楼市成交 <ExternalLink size={12} /></a>
       </div>}
     </section>
   );
