@@ -85,7 +85,7 @@ export function DetailPanel({ selection, expanded, onToggleExpanded, onClose, on
   const isVillage = details.category === "城中村";
   const streetName = details.place?.streetName || details.curated?.requiredStreet;
   const profile = knownPlaceProfile(details.name, details.districtName, details.category, streetName, city.id);
-  const mappedAddress = details.place?.address;
+  const mappedAddress = details.place?.address === details.name ? undefined : details.place?.address;
   const location = details.kind === "street" || details.kind === "community"
     ? `${city.addressPrefix}${details.districtName === city.addressPrefix ? "" : details.districtName}${details.street?.name ?? ""}${details.kind === "community" ? details.name : ""}`
     : mappedAddress

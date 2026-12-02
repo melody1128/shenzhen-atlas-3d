@@ -374,7 +374,7 @@ export class AtlasMapService {
     const cached = this.resolvedAddresses.get(place.id);
     if (cached) return cached;
 
-    const baseAddress = this.withoutCity(place.address);
+    const baseAddress = place.address === place.name ? place.name : this.withoutCity(place.address);
     const addressWithoutDistrict = place.districtName && baseAddress.startsWith(place.districtName)
       ? baseAddress.slice(place.districtName.length) : baseAddress;
     const hasAddress = Boolean(addressWithoutDistrict && addressWithoutDistrict !== place.name);
@@ -411,7 +411,7 @@ export class AtlasMapService {
         const detailAddress = typeof detail?.address === "string" ? detail.address.trim() : "";
         const nearbyRoad = typeof component?.streetNumber?.street === "string" ? component.streetNumber.street : "";
         let rest = detailAddress || (hasAddress ? addressWithoutDistrict : nearbyRoad ? `${nearbyRoad}附近 · ${place.name}` : place.name);
-        rest = this.withoutCity(rest);
+        if (rest !== place.name) rest = this.withoutCity(rest);
         if (place.districtName && rest.startsWith(place.districtName)) rest = rest.slice(place.districtName.length);
         if (providerDistrict && rest.startsWith(providerDistrict)) rest = rest.slice(providerDistrict.length);
         if (rest.startsWith(districtName)) rest = rest.slice(districtName.length);
@@ -466,7 +466,7 @@ export class AtlasMapService {
       const districtName = this.locateDistrictName(location.lng, location.lat);
       return {
         id: `metro-${this.city.id}-${station}`, name: stationName, cityId: this.city.id,
-        category: "地铁站", address: this.addressOf(this.city.addressPrefix, districtName, stationName), districtName,
+        category: "地铁站", address: stationName, districtName,
         location, coordinateSystem: "GCJ-02", source: AMAP_SOURCE,
         updatedAt: new Date().toISOString(), confidence: "地图服务检索",
       };
