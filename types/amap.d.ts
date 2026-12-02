@@ -7,6 +7,7 @@ declare namespace AMap {
   }
 
   class LngLat {
+    constructor(lng: number, lat: number);
     getLng(): number;
     getLat(): number;
   }
@@ -93,7 +94,7 @@ declare namespace AMap {
   class Geocoder {
     constructor(options: { city: string });
     getAddress(location: LngLatTuple, callback: (status: string, result: {
-      regeocode?: { addressComponent?: { district?: string; township?: string; streetNumber?: { street?: string } } };
+      regeocode?: { addressComponent?: { city?: string; district?: string; township?: string; streetNumber?: { street?: string } } };
     }) => void): void;
   }
 

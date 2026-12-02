@@ -1,5 +1,5 @@
 import { isNamedVillage } from "@/data/villages";
-import type { PlaceCategory } from "@/types/atlas";
+import type { CityId, PlaceCategory } from "@/types/atlas";
 
 export const PLACE_BADGES: Record<PlaceCategory, { glyph: string; color: string }> = {
   "购物中心": { glyph: "商", color: "#ffca7b" },
@@ -27,7 +27,7 @@ export function isLawFirm(name: string, type = "", typecode = ""): boolean {
     typecode.split("|").includes("070701");
 }
 
-export function classifyPlace(poi: Pick<AMap.Poi, "name" | "type" | "typecode" | "adname">): PlaceCategory | null {
+export function classifyPlace(poi: Pick<AMap.Poi, "name" | "type" | "typecode" | "adname">, city: CityId = "sz"): PlaceCategory | null {
   const { name, type = "", typecode = "", adname = "" } = poi;
   const codes = typecode.split("|");
   const code = codes[0] ?? "";
@@ -40,7 +40,7 @@ export function classifyPlace(poi: Pick<AMap.Poi, "name" | "type" | "typecode" |
   if (code === "150500" || /;地铁站;地铁站/.test(type)) return "地铁站";
   if (code === "150501" || /;地铁站;出入口/.test(type)) return null;
   if (/^(150200|150203)$/.test(code) || /火车站;火车站/.test(type)) return "铁路车站";
-  if (name === "麻布邨" || /围(?:老|旧|新)?村$/.test(name) || isNamedVillage(name, adname)) return "城中村";
+  if ((city === "sz" && name === "麻布邨") || /围(?:老|旧|新)?村$/.test(name) || isNamedVillage(name, adname, undefined, city)) return "城中村";
   if ((code === "190108" || code === "190109" || /村庄级地名|村组级地名/.test(type)) && /[村邨]|社区$/.test(name)) return "城中村";
   if ((/^17|^1202|^1601/.test(code) || /公司企业|楼宇|银行/.test(type)) &&
     /总部(?:大厦|基地|中心|园区|办公楼)?(?:[\s·-]*[A-Z]座)?$|总行(?:大厦)?$/.test(name)) return "企业总部";

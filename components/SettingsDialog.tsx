@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import { Copy, Globe, KeyRound, QrCode, Share, X } from "lucide-react";
 
+import { useCity } from "@/components/CityContext";
+
 interface SettingsDialogProps {
   open: boolean;
   onClose: () => void;
@@ -15,6 +17,7 @@ interface SettingsDialogProps {
  * 分享二维码、高德 Key 配置指引与公开部署说明。
  */
 export function SettingsDialog({ open, onClose, mapReady }: SettingsDialogProps) {
+  const city = useCity();
   const [origin, setOrigin] = useState("");
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -22,11 +25,11 @@ export function SettingsDialog({ open, onClose, mapReady }: SettingsDialogProps)
   // 首次打开时读取地址并生成二维码（外部系统副作用）
   useEffect(() => {
     if (!open || origin) return;
-    const current = window.location.origin;
+    const current = new URL(city.path, window.location.origin).href;
     void import("qrcode")
       .then((module) => module.toDataURL(current, { margin: 1, width: 260, color: { dark: "#102326", light: "#e9fff9" } }))
       .then((dataUrl) => { setOrigin(current); setQrCode(dataUrl); });
-  }, [open, origin]);
+  }, [open, origin, city.path]);
 
   if (!open) return null;
   const copyAddress = async () => {
@@ -39,7 +42,7 @@ export function SettingsDialog({ open, onClose, mapReady }: SettingsDialogProps)
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <div className="dialog-header">
-          <div><span className="eyebrow">SHENZHEN ATLAS</span><h2 id="settings-title">访问与地图配置</h2></div>
+          <div><span className="eyebrow">{city.englishName} ATLAS</span><h2 id="settings-title">访问与地图配置</h2></div>
           <button className="icon-button" type="button" onClick={onClose} aria-label="关闭设置"><X size={19} /></button>
         </div>
         <div className="dialog-content">

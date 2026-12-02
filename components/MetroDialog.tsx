@@ -2,26 +2,30 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, LoaderCircle, Minus, Plus, TrainFront, X } from "lucide-react";
-import { METRO_LINES, type MetroLine } from "@/data/metro-lines";
+import { useCity } from "@/components/CityContext";
+import type { MetroLine } from "@/data/metro-lines";
+import type { Coordinate } from "@/types/atlas";
 
 interface Props {
   onClose: () => void;
-  onStation: (name: string) => Promise<boolean>;
+  onStation: (name: string, location?: Coordinate) => Promise<boolean>;
 }
 
 export function MetroDialog({ onClose, onStation }: Props) {
+  const city = useCity();
+  const locationRef = useRef(city.stationLocations);
   const frame = useRef<HTMLIFrameElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const requestRef = useRef(0);
   const onStationRef = useRef(onStation);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
-  const [lines, setLines] = useState<MetroLine[]>(METRO_LINES);
-  const [lineId, setLineId] = useState(METRO_LINES[0].id);
+  const [lines, setLines] = useState<MetroLine[]>(city.metroLines);
+  const [lineId, setLineId] = useState(city.metroLines[0].id);
   const [edges, setEdges] = useState({ start: true, end: false });
   const [pending, setPending] = useState("");
   const [message, setMessage] = useState("");
-  const line = lines.find((item) => item.id === lineId) ?? METRO_LINES[0];
+  const line = lines.find((item) => item.id === lineId) ?? city.metroLines[0];
 
   useEffect(() => { onStationRef.current = onStation; }, [onStation]);
 
@@ -30,7 +34,10 @@ export function MetroDialog({ onClose, onStation }: Props) {
     const label = station.endsWith("站") ? station : `${station}站`;
     setPending(label);
     setMessage("");
-    const found = await onStationRef.current(station).catch(() => false);
+    const coords = locationRef.current?.[station];
+    const location = Array.isArray(coords) && Number.isFinite(coords[0]) && Number.isFinite(coords[1])
+      ? { lng: coords[0], lat: coords[1] } : undefined;
+    const found = await onStationRef.current(station, location).catch(() => false);
     if (request !== requestRef.current) return;
     setPending("");
     if (!found) setMessage(`暂时无法定位${label}，请稍后再试。`);
@@ -43,6 +50,9 @@ export function MetroDialog({ onClose, onStation }: Props) {
       if (event.origin !== location.origin || event.source !== frame.current?.contentWindow || event.data?.type !== "atlas:metro") return;
       if (event.data.status === "ready" || event.data.status === "error") setState(event.data.status);
       if (Array.isArray(event.data.lines) && event.data.lines.length) setLines(event.data.lines as MetroLine[]);
+      if (event.data.locations && typeof event.data.locations === "object") {
+        locationRef.current = event.data.locations;
+      }
       if (typeof event.data.station === "string" && event.data.station.length <= 40) void selectStation(event.data.station);
     };
     window.addEventListener("message", receive);
@@ -83,7 +93,7 @@ export function MetroDialog({ onClose, onStation }: Props) {
   return (
     <dialog className="metro-dialog" ref={dialogRef} aria-labelledby="metro-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
       <header className="metro-heading">
-        <div><TrainFront size={19} /><h2 id="metro-title">深圳地铁线路图</h2></div>
+        <div><TrainFront size={19} /><h2 id="metro-title">{city.name}地铁线路图</h2></div>
         <button className="icon-button" type="button" onClick={onClose} aria-label="关闭地铁线路图"><X size={18} /></button>
       </header>
       <p className="metro-instruction">点站名跳到地图，优先定位一个出入口。</p>
@@ -97,7 +107,7 @@ export function MetroDialog({ onClose, onStation }: Props) {
           </div>
         </div>
         <div className="metro-frame-wrap">
-          <iframe ref={frame} src="/metro.html" title="高德深圳地铁全市线网" />
+          <iframe ref={frame} src={`/metro.html?city=${city.subwayCode}`} title={`高德${city.name}地铁全市线网`} />
           {state !== "ready" && <p className="metro-frame-status" role="status">{state === "loading" ? "正在加载全市地铁线网…" : "总览暂未加载，可点下方线路和站名。"}</p>}
         </div>
       </section>
@@ -127,7 +137,7 @@ export function MetroDialog({ onClose, onStation }: Props) {
       </section>
       {pending && <p className="metro-feedback" role="status"><LoaderCircle size={15} className="spin" />正在查找{pending}出入口…</p>}
       {message && <p className="metro-feedback" role="status">{message}</p>}
-      <a className="metro-source" href="https://www.szmc.net/map/" target="_blank" rel="noreferrer">深圳地铁官方线网 <ExternalLink size={12} /></a>
+      <a className="metro-source" href={city.metroSource} target="_blank" rel="noreferrer">{city.name}地铁官方线网 <ExternalLink size={12} /></a>
     </dialog>
   );
 }

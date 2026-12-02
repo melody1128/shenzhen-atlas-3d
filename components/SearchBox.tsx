@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { Building2, ChevronRight, LoaderCircle, MapPin, Search } from "lucide-react";
+import { useCity } from "@/components/CityContext";
 import { searchLocalEntries, type SearchEntry } from "@/lib/search/search";
 import type { AtlasPlace } from "@/types/atlas";
 
@@ -13,6 +14,7 @@ interface SearchBoxProps {
 }
 
 export function SearchBox({ mapReady, onSelect, onPlaceSelect, onRemoteSearch }: SearchBoxProps) {
+  const city = useCity();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [remotePlaces, setRemotePlaces] = useState<AtlasPlace[]>([]);
@@ -20,7 +22,7 @@ export function SearchBox({ mapReady, onSelect, onPlaceSelect, onRemoteSearch }:
   const [remoteError, setRemoteError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const searchRequest = useRef(0);
-  const localResults = useMemo(() => searchLocalEntries(query), [query]);
+  const localResults = useMemo(() => searchLocalEntries(query, 12, city.id), [query, city.id]);
 
   const submit = async () => {
     if (!query.trim()) return;
@@ -78,7 +80,7 @@ export function SearchBox({ mapReady, onSelect, onPlaceSelect, onRemoteSearch }:
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={(event) => { if (event.key === "Escape") { setOpen(false); inputRef.current?.blur(); } }}
-          placeholder="搜索全深圳的小区、村、商场…"
+          placeholder={`搜索全${city.name}的小区、村、商场…`}
           enterKeyHint="search"
           role="combobox"
           aria-autocomplete="list"
@@ -86,14 +88,14 @@ export function SearchBox({ mapReady, onSelect, onPlaceSelect, onRemoteSearch }:
           aria-expanded={open}
           aria-controls="search-results"
         />
-        <button className="search-submit" type="submit" disabled={!query.trim() || loading} aria-label="搜索全深圳">
+        <button className="search-submit" type="submit" disabled={!query.trim() || loading} aria-label={`搜索全${city.name}`}>
           {loading ? <LoaderCircle className="spin" size={15} /> : "搜索"}
         </button>
       </form>
       {open && query.trim() && (
         <div className="search-results" id="search-results">
           <div className="search-results-head">
-            <span>{remotePlaces.length ? "地图检索结果" : "深圳目录"}</span>
+            <span>{remotePlaces.length ? "地图检索结果" : `${city.name}目录`}</span>
             <small>{remotePlaces.length + localResults.length} 个结果</small>
           </div>
           {localResults.map((entry) => (
@@ -112,7 +114,7 @@ export function SearchBox({ mapReady, onSelect, onPlaceSelect, onRemoteSearch }:
           ))}
           {(remoteError || (!localResults.length && !remotePlaces.length && !loading)) && (
             <div className="search-empty">
-              <p>{remoteError || "点「搜索」查询深圳地图"}</p>
+              <p>{remoteError || `点「搜索」查询${city.name}地图`}</p>
               {!mapReady && !remoteError && <small>当前仅搜索官方区划与内置真实地名线索。</small>}
             </div>
           )}

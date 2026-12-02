@@ -1,3 +1,5 @@
+import type { CityId } from "@/types/atlas";
+import { GUANGZHOU_PLACES } from "@/data/guangzhou-places";
 import { housingDistrictId, normalizeHousingName } from "@/data/estate-sales";
 
 const villages: [district: string, names: string[]][] = [
@@ -22,9 +24,12 @@ const villages: [district: string, names: string[]][] = [
   ["dapeng", ["水头沙社区", "水头沙村"]],
 ];
 
-export function isNamedVillage(name: string, districtName: string, streetName?: string) {
-  const district = housingDistrictId(districtName, streetName);
+const guangzhouVillages = GUANGZHOU_PLACES.filter(({ category }) => category === "城中村")
+  .map(({ districtId, name, aliases }): [string, string[]] => [districtId, [name, ...aliases]]);
+
+export function isNamedVillage(name: string, districtName: string, streetName?: string, city: CityId = "sz") {
+  const district = housingDistrictId(districtName, streetName, city);
   const key = normalizeHousingName(name);
-  return villages.some(([id, names]) => (!districtName || id === district) &&
+  return (city === "gz" ? guangzhouVillages : villages).some(([id, names]) => (!districtName || id === district) &&
     names.some((candidate) => normalizeHousingName(candidate) === key));
 }

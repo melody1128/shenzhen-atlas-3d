@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { ChevronDown, ChevronRight, ExternalLink, MapPinned } from "lucide-react";
-import { DISTRICTS, DISTRICT_BY_ID } from "@/data/districts";
-import { communitiesOfStreet } from "@/data/communities";
+import { useCity } from "@/components/CityContext";
 import type { District, Street } from "@/types/atlas";
 
 interface AreaNavigatorProps {
@@ -14,18 +13,19 @@ interface AreaNavigatorProps {
 }
 
 export function AreaNavigator({ selectedDistrictId, selectedStreetId, onDistrictSelect, onStreetSelect }: AreaNavigatorProps) {
-  const [expandedId, setExpandedId] = useState<string>(selectedDistrictId ?? "baoan");
-  const expandedDistrict = DISTRICT_BY_ID.get(expandedId);
+  const city = useCity();
+  const [expandedId, setExpandedId] = useState<string>(selectedDistrictId ?? city.homeDistrictId);
+  const expandedDistrict = city.districtById.get(expandedId);
 
   return (
     <div className="area-navigator">
       <div className="panel-section-heading">
-        <div><span className="eyebrow">ADMINISTRATIVE INDEX</span><h2>深圳区域目录</h2></div>
-        <span className="count-badge">74 街道</span>
+        <div><span className="eyebrow">ADMINISTRATIVE INDEX</span><h2>{city.name}区域目录</h2></div>
+        <span className="count-badge">{city.streets.length} {city.unitLabel}</span>
       </div>
-      <div className="coverage-note"><MapPinned size={15} /><span>9 个行政区 + 1 个功能区<br /><small>官方目录更新至 2026-05-06</small></span></div>
+      <div className="coverage-note"><MapPinned size={15} /><span>{city.overview}<br /><small>官方区划资料 · {city.districts[0]?.source.publishedAt}</small></span></div>
       <div className="district-list">
-        {DISTRICTS.map((district) => {
+        {city.districts.map((district) => {
           const expanded = expandedId === district.id;
           const selected = selectedDistrictId === district.id;
           return (
@@ -38,7 +38,7 @@ export function AreaNavigator({ selectedDistrictId, selectedStreetId, onDistrict
                   aria-current={selected ? "true" : undefined}
                 >
                   <span className="district-color" style={{ backgroundColor: district.color }} />
-                  <span><strong>{district.name}</strong><small>{district.kind} · {district.streets.length} 个街道</small></span>
+                  <span><strong>{district.name}</strong><small>{district.kind} · {district.streets.length} 个{city.unitLabel}</small></span>
                 </button>
                 <button
                   type="button"
@@ -52,7 +52,7 @@ export function AreaNavigator({ selectedDistrictId, selectedStreetId, onDistrict
               {expanded && (
                 <div className="street-list">
                   {district.streets.map((street) => {
-                    const count = communitiesOfStreet(street.name)?.length ?? 0;
+                    const count = city.communities(street)?.length ?? 0;
                     return (
                       <button
                         type="button"
@@ -61,7 +61,7 @@ export function AreaNavigator({ selectedDistrictId, selectedStreetId, onDistrict
                         onClick={() => onStreetSelect(district, street)}
                       >
                         <span>{street.name}</span>
-                        <small>{count ? `${count} 社区` : "边界暂缺"}</small>
+                        <small>{count ? `${count} ${city.communityLabel}` : "边界暂缺"}</small>
                       </button>
                     );
                   })}
@@ -72,8 +72,8 @@ export function AreaNavigator({ selectedDistrictId, selectedStreetId, onDistrict
         })}
       </div>
       {expandedDistrict?.id === "dapeng" && <p className="legal-note">点大鹏新区可定位到葵涌，也可进入各街道。</p>}
-      <a className="source-link" href={DISTRICTS[0]?.source.url} target="_blank" rel="noreferrer">
-        查看深圳市民政局来源 <ExternalLink size={13} />
+      <a className="source-link" href={city.districts[0]?.source.url} target="_blank" rel="noreferrer">
+        查看{city.name}市行政区划来源 <ExternalLink size={13} />
       </a>
     </div>
   );

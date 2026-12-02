@@ -2580,3 +2580,40 @@ button:disabled {
   .metro-frame-wrap { height: 38dvh; }
   .metro-controls button, .metro-line-picker select { min-width: 42px; min-height: 42px; }
 }
+
+.current-area {
+  position: relative;
+  display: flex;
+  margin-left: 0;
+  flex: 0 0 auto;
+}
+
+.current-area select {
+  appearance: none;
+  min-height: 36px;
+  padding: 0 25px 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.current-area > svg {
+  position: absolute;
+  right: 8px;
+  pointer-events: none;
+}
+
+@media (max-width: 700px) {
+  .topbar { grid-template-columns: auto minmax(0, 1fr) 34px; }
+  .brand-block { display: flex; gap: 5px; }
+  .brand-block .brand-mark { width: 25px; height: 25px; }
+  .current-area select { min-height: 38px; padding-left: 7px; padding-right: 21px; }
+  .current-area > svg { right: 5px; }
+}
+
+@media (max-width: 360px) {
+  .brand-block .brand-mark { display: none; }
+}

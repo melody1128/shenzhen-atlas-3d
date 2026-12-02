@@ -1,4 +1,7 @@
 import { DAPENG_STREET_NAMES, DISTRICTS } from "@/data/districts";
+import { GUANGZHOU_SALES } from "@/data/guangzhou-estate-sales";
+import { GUANGZHOU_DISTRICTS } from "@/data/guangzhou-districts";
+import type { CityId } from "@/types/atlas";
 import { DISTRICT_SALE_ROWS, LATER_SALE_ROWS, RECENT_VERIFIED_ROWS } from "@/data/city-estate-sales";
 import { isRecentSaleDate } from "@/lib/housing/sale-date.mjs";
 import { normalizeHousingName } from "@/lib/housing/estate-name.mjs";
@@ -32,10 +35,10 @@ const xixiangRecords = [
   { name: "碧海富通城（五期）", aliases: ["碧海富通城五期", "富通城五期"], date: "2026-03-17", total: 457, area: 86.61, url: "https://sz.centanet.com/chengjiao/baoan/c3c8c2/" },
 ];
 
-export function housingDistrictId(districtName: string, streetName?: string) {
+export function housingDistrictId(districtName: string, streetName?: string, city: CityId = "sz") {
   // Some maps report Dapeng under Longgang because Dapeng is a functional district.
-  if (streetName && DAPENG_STREET_NAMES.has(streetName)) return "dapeng";
-  return DISTRICTS.find(({ name }) => name === districtName || name.replace(/(?:新区|区)$/, "") === districtName)?.id;
+  if (city === "sz" && streetName && DAPENG_STREET_NAMES.has(streetName)) return "dapeng";
+  return (city === "sz" ? DISTRICTS : GUANGZHOU_DISTRICTS).find(({ name }) => name === districtName || name.replace(/(?:新区|区)$/, "") === districtName)?.id;
 }
 
 export function centalineSearchUrl(name: string, districtId?: string) {
@@ -45,10 +48,10 @@ export function centalineSearchUrl(name: string, districtId?: string) {
   return url.toString();
 }
 
-export function fangSearchUrl(name: string) {
-  const url = new URL("https://m.fang.com/fangjia/sz_list_pinggu/");
+export function fangSearchUrl(name: string, city: CityId = "sz") {
+  const url = new URL(`https://m.fang.com/fangjia/${city}_list_pinggu/`);
   url.searchParams.set("keyword", name);
-  url.searchParams.set("city", "sz");
+  url.searchParams.set("city", city);
   return url.toString();
 }
 
@@ -118,16 +121,21 @@ for (const [district, name, areaName, date, total, area, sourcePath, aliases] of
     url: `https://m.fang.com${sourcePath}` }, aliases);
 }
 
-export function latestEstateSale(name: string, districtName: string, streetName?: string, address = "", today?: string) {
-  const district = housingDistrictId(districtName, streetName);
+for (const [district, name, areaName, date, total, area, url] of GUANGZHOU_SALES) {
+  const aliases = name === "泽晖苑" ? ["华景新城泽晖苑"] : name === "保利南沙天汇" ? ["保利天曦花园"] : [];
+  addSale(district, { name, areaName, date, total, area, source: "房天下", url }, aliases);
+}
+
+export function latestEstateSale(name: string, districtName: string, streetName?: string, address = "", today?: string, city: CityId = "sz") {
+  const district = housingDistrictId(districtName, streetName, city);
   if (!district) return undefined;
   const candidates = byPlace.get(`${district}:${normalizeHousingName(name)}`) ?? [];
   if (!candidates.length) return undefined;
 
   const areas = new Set(candidates.map((sale) => sale.areaName));
   const matches = areas.size <= 1 ? candidates : candidates.filter(
-    ({ areaName }) => streetName === `${areaName}街道` ||
-      address.replace(/^深圳市/, "").replace(districtName, "").includes(areaName),
+    ({ areaName }) => streetName?.replace(/(?:街道|镇)$/, "") === areaName ||
+      (areaName && address.replace(/^(?:深圳|广州)市/, "").replace(districtName, "").includes(areaName)),
   );
   if (new Set(matches.map((sale) => sale.areaName)).size !== 1) return undefined;
 

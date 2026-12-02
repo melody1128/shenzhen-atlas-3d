@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CircleDollarSign, ExternalLink } from "lucide-react";
+import { useCity } from "@/components/CityContext";
 import { isRecentSaleDate } from "@/lib/housing/sale-date.mjs";
 import { openShenzhenLookupUrl } from "@/lib/housing/sale-sources.mjs";
 import { centalineSearchUrl, fangSearchUrl, type EstateSale } from "@/data/estate-sales";
@@ -29,8 +30,9 @@ export function HousingSalePrice({ name, district, street, isVillage, knownSale 
   isVillage: boolean;
   knownSale?: EstateSale;
 }) {
+  const city = useCity();
   const [lastLookup, setLastLookup] = useState<{ query: string; sale?: EstateSale | null; unavailable?: true }>();
-  const query = district && new URLSearchParams({ name, district, street: street ?? "" }).toString();
+  const query = district && new URLSearchParams({ city: city.id, name, district, street: street ?? "" }).toString();
 
   useEffect(() => {
     if (!query) return;
@@ -63,9 +65,9 @@ export function HousingSalePrice({ name, district, street, isVillage, knownSale 
         </p>
       )}
       {!sale && <div className="price-lookup-links">
-        <a className="estate-price-source" href={centalineSearchUrl(name, district)} target="_blank" rel="noreferrer">查中原成交 <ExternalLink size={12} /></a>
-        <a className="estate-price-source" href={fangSearchUrl(name)} target="_blank" rel="noreferrer">查房天下小区 <ExternalLink size={12} /></a>
-        <a className="estate-price-source" href={openShenzhenLookupUrl(name).href} target="_blank" rel="noreferrer">查深楼市成交 <ExternalLink size={12} /></a>
+        {city.id === "sz" && <a className="estate-price-source" href={centalineSearchUrl(name, district)} target="_blank" rel="noreferrer">查中原成交 <ExternalLink size={12} /></a>}
+        <a className="estate-price-source" href={fangSearchUrl(name, city.id)} target="_blank" rel="noreferrer">查房天下小区 <ExternalLink size={12} /></a>
+        {city.id === "sz" && <a className="estate-price-source" href={openShenzhenLookupUrl(name).href} target="_blank" rel="noreferrer">查深楼市成交 <ExternalLink size={12} /></a>}
       </div>}
     </section>
   );

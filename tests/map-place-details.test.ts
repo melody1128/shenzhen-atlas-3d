@@ -7,7 +7,7 @@ import { knownPlaceProfile } from "@/data/place-notes";
 import { readOpenShenzhenSale } from "@/lib/housing/sale-sources.mjs";
 import { isRecentSaleDate } from "@/lib/housing/sale-date.mjs";
 import { classifyPlace } from "@/lib/map/places";
-import { findFangEstate, readFangSale } from "@/lib/housing/fang-sales.mjs";
+import { findFangEstate, readFangDesktopSale, readFangSale } from "@/lib/housing/fang-sales.mjs";
 
 describe("map landmarks", () => {
   it("keeps named landmarks and villages while excluding numbered blocks and shops", () => {
@@ -94,6 +94,18 @@ describe("place-level price references", () => {
       ${row("测试花园一期", "宝安", "2026-10-28", "360万")}</tbody>`;
     expect(readOpenShenzhenSale(html, "测试花园（一期）", "baoan", "西乡街道", "2026-12-03"))
       .toMatchObject({ date: "2026-10-28", total: 360, area: 100 });
+  });
+
+  it("uses the same freshness rule for Guangzhou and matches the exact property", () => {
+    const html = `<h3 class="tit_con">泽晖苑成交记录</h3><div><table>
+      <tr><td>112.05㎡</td><td>2026-09-05</td><td>418万</td></tr>
+      <tr><td>80㎡</td><td>2026-11-08</td><td>4**万</td></tr>
+      </table></div>`;
+    const estate = { id: "2811007649", title: "泽晖苑" };
+    expect(readFangDesktopSale(html, estate, "2026-12-03")).toMatchObject({ date: "2026-09-05", area: 112.05, total: 418 });
+    expect(readFangDesktopSale(html, estate, "2027-04-01")).toBeUndefined();
+    expect(latestEstateSale("泽晖苑", "天河区", undefined, "", "2026-12-03", "gz")).toMatchObject({ date: "2026-09-05", total: 418 });
+    expect(latestEstateSale("泽晖苑", "天河区", undefined, "", "2026-12-03")).toBeUndefined();
   });
 
   it("uses the latest complete transaction and ignores masked prices, listings, and other phases", () => {

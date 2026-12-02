@@ -1,3 +1,7 @@
+const city = new URLSearchParams(location.search).get("city") === "4401"
+  ? { code: "4401", slug: "guangzhou", name: "广州" }
+  : { code: "4403", slug: "shenzhen", name: "深圳" };
+document.title = `${city.name}地铁线路图`;
 const map = document.getElementById("subway-map");
 const report = (message) => parent.postMessage({ type: "atlas:metro", ...message }, location.origin);
 
@@ -7,23 +11,34 @@ const failed = () => {
   report({ status: "error" });
 };
 
-const data = fetch("https://webapi.amap.com/subway/data/4403_drw_shenzhen.json", { signal: AbortSignal.timeout(7000) })
+const data = fetch(`https://webapi.amap.com/subway/data/${city.code}_drw_${city.slug}.json`, { signal: AbortSignal.timeout(7000) })
   .then((response) => {
     if (!response.ok) throw new Error("Line data unavailable");
     return response.json();
   })
   .then((network) => {
-    const lines = (network.l ?? []).flatMap((line) => {
+    if (network.i !== city.code || !Array.isArray(network.l)) return null;
+    const locations = Object.create(null);
+    const lines = network.l.flatMap((line) => {
       if (line.su === "0" || typeof line.ls !== "string" || typeof line.ln !== "string" || !Array.isArray(line.st)) return [];
-      const name = line.ln.replace(/\/(?!\d+号线$).+$/, "");
+      let name = line.ln.replace(/\/(?!\d+号线$).+$/, "");
       const stations = [...new Set(line.st.flatMap((station) =>
         typeof station.n === "string" && station.n && station.su !== "0" ? [station.n] : []))];
       if (name === "1号线" && stations[0] === "罗湖") stations.reverse();
+      if (stations.length < 2) return [];
+      if (network.l.some((other) => other !== line && other.ln === line.ln && other.su !== "0")) {
+        name += ` · ${stations[0]}–${stations.at(-1)}`;
+      }
+      for (const station of line.st) {
+        if (!stations.includes(station.n) || typeof station.sl !== "string") continue;
+        const coords = station.sl.split(",").map(Number);
+        if (coords.length === 2 && coords.every(Number.isFinite)) locations[station.n] = coords;
+      }
       const color = /^[0-9a-f]{6}$/i.test(line.cl) ? `#${line.cl}` : "#81d58c";
-      return stations.length >= 2 ? [{ id: line.ls, name, color, stations }] : [];
+      return [{ id: line.ls, name, color, stations }];
     });
-    if (lines.length) report({ lines });
-    return network.i === "4403" && lines.length ? network : null;
+    if (lines.length) report({ lines, locations });
+    return lines.length ? network : null;
   })
   .catch(() => null);
 
@@ -98,7 +113,7 @@ window.__shenzhenMetroReady = () => {
 
     void data.then((network) => {
       if (network) view.setData(network);
-      else view.setAdcode(4403);
+      else view.setAdcode(Number(city.code));
     }).catch(failed);
   } catch {
     failed();

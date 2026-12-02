@@ -31,3 +31,11 @@ import { formatPrice } from "@/data/prices";
     expect(formatPrice(5.8)).toBe("约 5.8 万/㎡");
   });
 });
+
+
+it("keeps city searches separate when both maps use the same interface", () => {
+  expect(searchLocalEntries("太古汇", 12, "gz")[0]?.title).toBe("广州太古汇");
+  expect(searchLocalEntries("太古汇", 12, "sz")).toHaveLength(0);
+  expect(searchLocalEntries("西乡街道", 12, "gz")).toHaveLength(0);
+  expect(searchLocalEntries("港湾街道", 12, "gz")[0]?.data).toMatchObject({ districtId: "gz-nansha" });
+});

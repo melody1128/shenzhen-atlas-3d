@@ -1,7 +1,31 @@
 import { housingDistrictId } from "@/data/estate-sales";
-import type { PlaceCategory } from "@/types/atlas";
+import type { CityId, PlaceCategory } from "@/types/atlas";
 
 const profiles = [
+  {
+    district: "gz-nansha",
+    names: ["保利南沙天汇", "保利·南沙天汇", "保利天曦花园"],
+    category: "住宅小区",
+    address: "广州市南沙区黄阁镇黄阁南路与进港大道交汇处西南侧",
+    summary: "南沙黄阁的住宅小区。",
+    source: { name: "房天下小区资料", url: "https://www.fang.com/xinfang/gz-2811175770/" },
+  },
+  {
+    district: "gz-tianhe",
+    names: ["广州太古汇", "太古汇", "太古汇购物商场"],
+    category: "购物中心",
+    address: "广州市天河区天河路383号",
+    summary: "天河路商圈的综合商业项目，包含购物中心、写字楼和酒店，可由地铁石牌桥站前往。",
+    source: { name: "太古地产", url: "https://www.swireproperties.com/zh-cn/portfolio/current-developments/taikoo-hui-guangzhou/" },
+  },
+  {
+    district: "gz-tianhe",
+    names: ["广州国际金融中心", "广州国际金融中心西塔", "广州西塔", "国际金融中心(西塔)"],
+    category: "办公楼",
+    address: "广州市天河区珠江西路5号广州国际金融中心",
+    summary: "珠江新城商务区的办公建筑，也称广州西塔，天河中央商务区管理委员会在主塔设有服务点。",
+    source: { name: "天河区人民政府", url: "https://www.thnet.gov.cn/gzjg/qzf/thzyswqgwh/lxfs/" },
+  },
   {
     district: "baoan",
     names: ["宝安大仟里", "大仟里购物中心", "宝安大仟里购物中心"],
@@ -56,7 +80,7 @@ const categoryIntros: Record<PlaceCategory, string> = {
   "银行": "银行营业网点或银行办公建筑。",
   "政务设施": "政府机构或公共服务设施。",
   "派出所": "辖区公安派出所。",
-  "地铁站": "深圳地铁站点或对应的站外出入口。",
+  "地铁站": "地铁站点或对应的站外出入口。",
   "铁路车站": "铁路客运站。",
   "幼儿园": "学前教育园区。",
   "学校": "学校或高校校园。",
@@ -65,8 +89,8 @@ const categoryIntros: Record<PlaceCategory, string> = {
   "其他地点": "高德地图名录中的地点。",
 };
 
-export function knownPlaceProfile(name: string, districtName: string, category: string, streetName?: string) {
-  const district = housingDistrictId(districtName, streetName);
+export function knownPlaceProfile(name: string, districtName: string, category: string, streetName?: string, city: CityId = "sz") {
+  const district = housingDistrictId(districtName, streetName, city);
   const key = name.normalize("NFKC");
   return profiles.find((profile) => profile.district === district && profile.category === category && profile.names.includes(key) &&
     (!profile.requiredStreet || profile.requiredStreet === streetName));

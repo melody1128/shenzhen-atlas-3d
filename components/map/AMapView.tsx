@@ -2,8 +2,8 @@
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { AlertTriangle, KeyRound, LoaderCircle } from "lucide-react";
-import { ShenzhenMapService, type BaseMapMode } from "@/lib/map/amap-service";
-import type { AtlasPlace, CuratedPlace, District, LayerId, NearbyPlace, PlaceCategory, Street } from "@/types/atlas";
+import { AtlasMapService, type BaseMapMode } from "@/lib/map/amap-service";
+import type { AtlasPlace, Coordinate, CuratedPlace, District, LayerId, NearbyPlace, PlaceCategory, Street } from "@/types/atlas";
 
 export interface MapHandle {
   focusDistrict: (districtId: string) => boolean;
@@ -11,12 +11,14 @@ export interface MapHandle {
   focusCurated: (curated: CuratedPlace) => Promise<AtlasPlace | null>;
   focusPlace: (place: AtlasPlace) => void;
   describePlace: (place: AtlasPlace) => Promise<AtlasPlace>;
-  locateMetroStation: (station: string) => Promise<AtlasPlace | null>;
+  locateMetroStation: (station: string, location?: Coordinate) => Promise<AtlasPlace | null>;
   searchGlobal: (keyword: string) => Promise<AtlasPlace[]>;
   searchNearby: (origin: AtlasPlace, keyword: string, category: PlaceCategory) => Promise<NearbyPlace[]>;
   resetNorth: () => void;
   resetView: () => void;
 }
+
+import { useCity } from "@/components/CityContext";
 
 interface AMapViewProps {
   layers: Record<LayerId, boolean>;
@@ -39,8 +41,9 @@ function friendlyMapError(error: unknown): string {
 }
 
 export const AMapView = forwardRef<MapHandle, AMapViewProps>(function AMapView(props, ref) {
+  const city = useCity();
   const containerRef = useRef<HTMLDivElement>(null);
-  const serviceRef = useRef<ShenzhenMapService | null>(null);
+  const serviceRef = useRef<AtlasMapService | null>(null);
   const callbacksRef = useRef(props);
   callbacksRef.current = props;
   const { layers: activeLayers } = props;
@@ -52,7 +55,7 @@ export const AMapView = forwardRef<MapHandle, AMapViewProps>(function AMapView(p
   useEffect(() => {
     if (!containerRef.current) return;
     let disposed = false;
-    ShenzhenMapService.create(containerRef.current, (place) => callbacksRef.current.onPlaceSelect(place))
+    AtlasMapService.create(containerRef.current, city, (place) => callbacksRef.current.onPlaceSelect(place))
       .then(async (service) => {
         if (disposed) {
           service.destroy();
@@ -64,9 +67,9 @@ export const AMapView = forwardRef<MapHandle, AMapViewProps>(function AMapView(p
         callbacksRef.current.onReadyChange(true);
         const summary = await service.loadDistrictBoundaries(callbacksRef.current.onDistrictSelect);
         if (!disposed) {
-          setBoundarySummary(summary.unavailable.length
-            ? `已加载 ${summary.loaded} 个行政区边界 · ${summary.unavailable.join("、")}区界未加载`
-            : `已加载 ${summary.loaded} 个行政区边界`);
+          const missing = summary.unavailable.length ? ` · ${summary.unavailable.join("、")}区界未加载` : "";
+          const fallback = summary.backedUp ? ` · DataV 补充 ${summary.backedUp} 区` : "";
+          setBoundarySummary(`已加载 ${summary.loaded} 个行政区边界${missing}${fallback}`);
         }
       })
       .catch((reason: unknown) => {
@@ -81,7 +84,7 @@ export const AMapView = forwardRef<MapHandle, AMapViewProps>(function AMapView(p
       serviceRef.current?.destroy();
       serviceRef.current = null;
     };
-  }, []);
+  }, [city]);
 
   useEffect(() => { serviceRef.current?.setBaseMode(props.mapMode, props.theme); }, [props.mapMode, props.theme, ready]);
   useEffect(() => { serviceRef.current?.setViewMode(props.viewMode); }, [props.viewMode, ready]);
@@ -130,7 +133,7 @@ export const AMapView = forwardRef<MapHandle, AMapViewProps>(function AMapView(p
     },
     focusPlace: (place) => serviceRef.current?.flyToPlace(place),
     describePlace: (place) => serviceRef.current?.describePlace(place) ?? Promise.resolve(place),
-    locateMetroStation: (station) => serviceRef.current?.locateMetroStation(station) ?? Promise.resolve(null),
+    locateMetroStation: (station, location) => serviceRef.current?.locateMetroStation(station, location) ?? Promise.resolve(null),
     searchGlobal: (keyword) => serviceRef.current?.searchGlobal(keyword) ?? Promise.reject(new Error("真实地图尚未连接")),
     searchNearby: (origin, keyword, category) => serviceRef.current?.searchNearby(origin, keyword, category) ?? Promise.reject(new Error("真实地图尚未连接")),
     resetNorth: () => serviceRef.current?.resetNorth(),
@@ -139,11 +142,11 @@ export const AMapView = forwardRef<MapHandle, AMapViewProps>(function AMapView(p
 
   return (
     <div className="map-stage">
-      <div ref={containerRef} className="amap-container" aria-label="深圳真实交互地图" />
+      <div ref={containerRef} className="amap-container" aria-label={`${city.name}真实交互地图`} />
       {loading && (
         <div className="map-state-card" role="status">
           <LoaderCircle className="spin" size={22} />
-          <div><strong>正在连接深圳</strong><span>加载真实底图、行政边界与城市楼块</span></div>
+          <div><strong>正在连接{city.name}</strong><span>加载真实底图、行政边界与城市楼块</span></div>
         </div>
       )}
       {error && (
@@ -154,7 +157,7 @@ export const AMapView = forwardRef<MapHandle, AMapViewProps>(function AMapView(p
             <h2>真实地图尚未连接</h2>
             <p>{error}</p>
             <div className="config-path"><code>NEXT_PUBLIC_AMAP_KEY / AMAP_SECURITY_CODE</code><span>本地放 .env.local；公网部署在 Cloudflare Pages 环境变量中配置</span></div>
-            <small>仍可浏览 74 个街道官方目录、本地搜索与我的图鉴；此处不使用假地图代替。</small>
+            <small>可以继续浏览 {city.streets.length} 个{city.unitLabel}目录、搜索本地地名和查看我的图鉴。</small>
           </div>
         </div>
       )}

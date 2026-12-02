@@ -1,3 +1,5 @@
+export type CityId = "sz" | "gz";
+
 export type DistrictKind = "行政区" | "功能区";
 
 export interface DataSource {
@@ -88,6 +90,7 @@ export interface CuratedPlace {
 /** 业务组件只使用该统一模型，不直接依赖高德原始 POI 结构。 */
 export interface AtlasPlace {
   id: string;
+  cityId?: CityId;
   name: string;
   category: PlaceCategory;
   address: string;

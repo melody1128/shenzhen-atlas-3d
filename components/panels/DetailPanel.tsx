@@ -3,9 +3,8 @@
 import { useMemo, useRef, useState } from "react";
 import { Bookmark, Check, ChevronRight, ExternalLink, Flag, LoaderCircle, MapPin, Navigation, X } from "lucide-react";
 import { HousingSalePrice } from "@/components/panels/HousingSalePrice";
-import { CURATED_PLACE_BY_ID } from "@/data/places";
-import { DAPENG_FOCUS, DISTRICT_BY_ID, STREET_BY_ID } from "@/data/districts";
-import { COMMUNITY_SOURCE, communitiesOfStreet } from "@/data/communities";
+import { useCity } from "@/components/CityContext";
+import { DAPENG_FOCUS } from "@/data/districts";
 import { housingDistrictId, latestEstateSale } from "@/data/estate-sales";
 import { knownPlaceProfile, placeIntro } from "@/data/place-notes";
 import { PLACE_BADGES } from "@/lib/map/places";
@@ -45,6 +44,7 @@ interface SelectionDetails {
 }
 
 export function DetailPanel({ selection, expanded, onToggleExpanded, onClose, onStreetSelect, onCommunitySelect, onPlaceSelect, onNearby }: DetailPanelProps) {
+  const city = useCity();
   const [nearby, setNearby] = useState<NearbyGroup[]>([]);
   const [nearbyLoading, setNearbyLoading] = useState(false);
   const [nearbyError, setNearbyError] = useState("");
@@ -53,30 +53,30 @@ export function DetailPanel({ selection, expanded, onToggleExpanded, onClose, on
 
   const details = useMemo<SelectionDetails | null>(() => {
     if (selection.kind === "district") {
-      const district = DISTRICT_BY_ID.get(selection.districtId);
+      const district = city.districtById.get(selection.districtId);
       return district ? { id: district.id, name: district.name, category: district.kind, districtName: district.name, kind: selection.kind, district, place: undefined, loading: false, error: "" } : null;
     }
     if (selection.kind === "street") {
-      const street = STREET_BY_ID.get(selection.streetId);
-      const district = street ? DISTRICT_BY_ID.get(street.districtId) : undefined;
-      return street && district ? { id: street.id, name: street.name, category: "街道", districtName: district.name, kind: selection.kind, district, street, place: selection.resolvedPlace, loading: selection.resolving, error: selection.error ?? "" } : null;
+      const street = city.streetById.get(selection.streetId);
+      const district = street ? city.districtById.get(street.districtId) : undefined;
+      return street && district ? { id: street.id, name: street.name, category: street.name.endsWith("镇") ? "镇" : "街道", districtName: district.name, kind: selection.kind, district, street, place: selection.resolvedPlace, loading: selection.resolving, error: selection.error ?? "" } : null;
     }
     if (selection.kind === "curated") {
-      const curated = CURATED_PLACE_BY_ID.get(selection.curatedId);
-      const district = curated ? DISTRICT_BY_ID.get(curated.districtId) : undefined;
+      const curated = city.placeById.get(selection.curatedId);
+      const district = curated ? city.districtById.get(curated.districtId) : undefined;
       return curated && district ? { id: curated.id, name: curated.name, category: curated.category, districtName: district.name, kind: selection.kind, district, curated, place: selection.place, loading: selection.resolving, error: selection.error ?? "" } : null;
     }
     if (selection.kind === "community") {
-      const street = STREET_BY_ID.get(selection.streetId);
-      const district = street ? DISTRICT_BY_ID.get(street.districtId) : undefined;
+      const street = city.streetById.get(selection.streetId);
+      const district = street ? city.districtById.get(street.districtId) : undefined;
       return street && district
-        ? { id: `${street.id}:${selection.communityName}`, name: selection.communityName, category: "社区", districtName: district.name, kind: selection.kind, district, street, place: selection.place, loading: selection.resolving, error: selection.error ?? "" }
+        ? { id: `${street.id}:${selection.communityName}`, name: selection.communityName, category: selection.communityName.endsWith("村") ? "村" : "社区", districtName: district.name, kind: selection.kind, district, street, place: selection.place, loading: selection.resolving, error: selection.error ?? "" }
         : null;
     }
-    const districtId = housingDistrictId(selection.place.districtName, selection.place.streetName);
-    const district = districtId ? DISTRICT_BY_ID.get(districtId) : undefined;
+    const districtId = housingDistrictId(selection.place.districtName, selection.place.streetName, city.id);
+    const district = districtId ? city.districtById.get(districtId) : undefined;
     return { id: selection.place.id, name: selection.place.name, category: selection.place.category, districtName: selection.place.districtName, kind: selection.kind, district, place: selection.place, loading: false, error: "" };
-  }, [selection]);
+  }, [selection, city]);
 
   if (!details) return null;
   const target: ExploreTarget = { id: details.id, name: details.name, category: details.category, districtName: details.districtName, place: details.place };
@@ -84,18 +84,18 @@ export function DetailPanel({ selection, expanded, onToggleExpanded, onClose, on
   const isEstate = details.category === "住宅小区";
   const isVillage = details.category === "城中村";
   const streetName = details.place?.streetName || details.curated?.requiredStreet;
-  const profile = knownPlaceProfile(details.name, details.districtName, details.category, streetName);
+  const profile = knownPlaceProfile(details.name, details.districtName, details.category, streetName, city.id);
   const mappedAddress = details.place?.address;
-  const location = ["街道", "社区"].includes(details.category)
-    ? `深圳市${details.districtName}${details.street?.name ?? ""}${details.kind === "community" ? details.name : ""}`
+  const location = details.kind === "street" || details.kind === "community"
+    ? `${city.name}市${details.districtName}${details.street?.name ?? ""}${details.kind === "community" ? details.name : ""}`
     : mappedAddress
-      ? mappedAddress.startsWith("深圳") ? mappedAddress : `深圳市${mappedAddress.includes(details.districtName) ? "" : details.districtName}${mappedAddress}`
-      : `深圳市${details.districtName}${details.curated?.areaName === "西乡" ? "西乡街道" : details.curated?.areaName ?? ""}${details.kind === "district" ? "" : details.name}`;
+      ? /^(?:广东省)?[\p{Script=Han}]{2,6}市/u.test(mappedAddress) ? mappedAddress : `${city.name}市${mappedAddress.includes(details.districtName) ? "" : details.districtName}${mappedAddress}`
+      : `${city.name}市${details.districtName}${city.id === "sz" && details.curated?.areaName === "西乡" ? "西乡街道" : details.curated?.areaName ?? ""}${details.kind === "district" ? "" : details.name}`;
   const hasVerifiedDoorNumber = Boolean(profile?.address && /\d+号/.test(profile.address) && !/\d+号/.test(location));
   const address = isVillage || !mappedAddress || hasVerifiedDoorNumber ? profile?.address ?? location : location;
   const intro = profile?.summary ?? placeIntro(details.category, details.name,
     details.districtName ? `${details.districtName}${streetName ?? ""}` : streetName, details.place?.rawType);
-  const sale = isEstate || isVillage ? latestEstateSale(details.name, details.districtName, streetName, address) : undefined;
+  const sale = isEstate || isVillage ? latestEstateSale(details.name, details.districtName, streetName, address, undefined, city.id) : undefined;
   const badge = PLACE_BADGES[details.category as PlaceCategory];
 
   const loadNearby = async () => {
@@ -138,7 +138,7 @@ export function DetailPanel({ selection, expanded, onToggleExpanded, onClose, on
       </div>
       <div className="detail-scroll">
         <header className="detail-header">
-          <span className="eyebrow">SHENZHEN / {details.district?.id.toUpperCase() ?? "PLACE"}</span>
+          <span className="eyebrow">{city.englishName} / {details.district?.id.toUpperCase() ?? "PLACE"}</span>
           <h1>{details.name}</h1>
           <p className="place-address"><MapPin size={15} /><span>{address}</span></p>
         </header>
@@ -169,7 +169,7 @@ export function DetailPanel({ selection, expanded, onToggleExpanded, onClose, on
           {details.kind === "district" && details.district && (
             <div className="fact-grid">
               <div><span>区域性质</span><strong>{details.district.kind}</strong></div>
-              <div><span>下辖街道</span><strong>{details.district.streets.length} 个</strong></div>
+              <div><span>下辖{city.unitLabel}</span><strong>{details.district.streets.length} 个</strong></div>
             </div>
           )}
           {details.kind === "district" && details.district?.id === "dapeng" && (
@@ -193,30 +193,31 @@ export function DetailPanel({ selection, expanded, onToggleExpanded, onClose, on
         </section>}
 
         {details.street && (() => {
-          const communityList = communitiesOfStreet(details.street.name) ?? [];
+          const communityList = city.communities(details.street) ?? [];
+          const communitySource = city.communitySource(details.street);
           return (
             <section className="detail-section">
-              <div className="section-title-row"><h2>社区目录 <span>{communityList.length}</span></h2></div>
+              <div className="section-title-row"><h2>{city.communityLabel}目录 <span>{communityList.length}</span></h2></div>
               {communityList.length ? (
                 <>
                   <div className="detail-street-grid community-grid">
                     {communityList.map((community) => (
                       <button type="button" key={community} onClick={() => onCommunitySelect(details.street as Street, community)}>
-                        {community.replace(/居委会|社区居委会/g, "")}<ChevronRight size={13} />
+                        {community.replace(/(?:居民委员会|居委会|村民委员会)$/, "")}<ChevronRight size={13} />
                       </button>
                     ))}
                   </div>
-                  <p className="muted-copy">来源：{COMMUNITY_SOURCE.name}（{COMMUNITY_SOURCE.statisticsYear} 年统计口径），基层调整可能与现状略有差异。</p>
+                  <p className="muted-copy">来源：{communitySource.name}（{communitySource.statisticsYear} 年统计口径），基层调整可能与现状略有差异。</p>
                 </>
               ) : (
-                <p className="muted-copy">该街道的社区名录暂未收录完整可靠数据，不做猜测。</p>
+                <p className="muted-copy">该{city.unitLabel}暂无可核实的{city.communityLabel}名录。</p>
               )}
             </section>
           );
         })()}
         {details.kind === "district" && details.district && (
           <section className="detail-section">
-            <h2>街道目录 <span>{details.district.streets.length}</span></h2>
+            <h2>{city.unitLabel}目录 <span>{details.district.streets.length}</span></h2>
             <div className="detail-street-grid">
               {details.district.streets.map((street) => <button type="button" key={street.id} onClick={() => onStreetSelect(street)}>{street.name}<ChevronRight size={13} /></button>)}
             </div>
@@ -249,7 +250,7 @@ export function DetailPanel({ selection, expanded, onToggleExpanded, onClose, on
 
         <section className="detail-sources">
           <span>数据来源</span>
-          {details.district && <a href={details.district.source.url} target="_blank" rel="noreferrer">深圳市民政局 · 行政区划目录 <ExternalLink size={12} /></a>}
+          {details.district && <a href={details.district.source.url} target="_blank" rel="noreferrer">{details.district.source.name} <ExternalLink size={12} /></a>}
           {details.place && <a href={details.place.source.url} target="_blank" rel="noreferrer">{details.place.source.name} · {new Date(details.place.updatedAt).toLocaleDateString("zh-CN")} <ExternalLink size={12} /></a>}
           <small>地点详情由地图检索实时返回；目录完整性与字段缺失情况见数据源说明。</small>
         </section>

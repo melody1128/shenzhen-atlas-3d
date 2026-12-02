@@ -1,14 +1,17 @@
-import { DAPENG_FOCUS, DAPENG_STREET_NAMES, DISTRICT_BY_ID } from "@/data/districts";
+import type { AtlasCity } from "@/data/cities";
+import { DAPENG_FOCUS, DAPENG_STREET_NAMES } from "@/data/districts";
 import { isNamedVillage } from "@/data/villages";
 import { LAYER_DEFINITIONS } from "@/data/layers";
+import { normalizeHousingName } from "@/lib/housing/estate-name.mjs";
 import { straightLineDistance } from "@/lib/geo/distance";
 import { loadAMap } from "@/lib/map/amap-loader";
 import { classifyPlace, PLACE_BADGES } from "@/lib/map/places";
-import type { AtlasPlace, CuratedPlace, District, LayerId, NearbyPlace, PlaceCategory, Street } from "@/types/atlas";
+import type { AtlasPlace, Coordinate, CuratedPlace, District, LayerId, NearbyPlace, PlaceCategory, Street } from "@/types/atlas";
 
 export type BaseMapMode = "standard" | "satellite" | "night";
 
-const SHENZHEN_CENTER: [number, number] = [114.0579, 22.5431];
+type BoundaryBackup = { adcode: string; name: string; center: AMap.LngLatTuple; paths: AMap.LngLatTuple[][][] };
+
 const AMAP_SOURCE = { name: "高德地图 JS API 2.0", url: "https://lbs.amap.com/" };
 
 function createMarkerElement(place: AtlasPlace, selected = false): HTMLElement {
@@ -30,12 +33,14 @@ function createMarkerElement(place: AtlasPlace, selected = false): HTMLElement {
 }
 
 /** 地图服务适配器：所有高德原始结构都在此处转换为统一地点模型。 */
-export class ShenzhenMapService {
+export class AtlasMapService {
   private readonly map: AMap.Map;
   private readonly districtPolygons = new Map<string, AMap.Polygon[]>();
   private readonly districtCenters = new Map<string, [number, number]>();
   private markers: AMap.Marker[] = [];
   private viewportRequest = 0;
+  private destroyed = false;
+  private pendingDistrict: string | null = null;
   private selectedPlaceId: string | null = null;
   private readonly resolvedAddresses = new Map<string, Promise<AtlasPlace>>();
   private readonly onPlaceSelect: (place: AtlasPlace) => void;
@@ -48,18 +53,18 @@ export class ShenzhenMapService {
   private baseMode: BaseMapMode = "standard";
   private buildingsEnabled = true;
 
-  private constructor(map: AMap.Map, container: HTMLElement, onPlaceSelect: (place: AtlasPlace) => void) {
+  private constructor(map: AMap.Map, container: HTMLElement, private readonly city: AtlasCity, onPlaceSelect: (place: AtlasPlace) => void) {
     this.map = map;
     this.container = container;
     this.baseLayers = [...map.getLayers()];
     this.onPlaceSelect = onPlaceSelect;
   }
 
-  static async create(container: HTMLElement, onPlaceSelect: (place: AtlasPlace) => void): Promise<ShenzhenMapService> {
+  static async create(container: HTMLElement, city: AtlasCity, onPlaceSelect: (place: AtlasPlace) => void): Promise<AtlasMapService> {
     const api = await loadAMap();
     const map = new api.Map(container, {
-      center: SHENZHEN_CENTER,
-      zoom: 10.2,
+      center: city.center,
+      zoom: city.zoom,
       viewMode: "3D",
       pitch: 46,
       rotation: 0,
@@ -71,7 +76,7 @@ export class ShenzhenMapService {
       resizeEnable: true,
     });
     api.plugin("AMap.Scale", () => map.add(new api.Scale()));
-    return new ShenzhenMapService(map, container, onPlaceSelect);
+    return new AtlasMapService(map, container, city, onPlaceSelect);
   }
 
   getZoom(): number {
@@ -137,7 +142,8 @@ export class ShenzhenMapService {
   }
 
   resetView(): void {
-    this.map.setZoomAndCenter(10.2, SHENZHEN_CENTER, false, 800);
+    this.pendingDistrict = null;
+    this.map.setZoomAndCenter(this.city.zoom, this.city.center, false, 800);
     this.map.setRotation(0, false, 500);
     this.map.setPitch(this.is3D ? this.preferredPitch() : 0, false, 600);
   }
@@ -159,21 +165,36 @@ export class ShenzhenMapService {
     });
   }
 
-  async loadDistrictBoundaries(onSelect: (districtId: string) => void): Promise<{ loaded: number; unavailable: string[] }> {
+  async loadDistrictBoundaries(onSelect: (districtId: string) => void) {
     const unavailable: string[] = [];
     let loaded = 0;
-    const districts = [...DISTRICT_BY_ID.values()].filter(({ kind }) => kind === "行政区");
+    let backedUp = 0;
+    const districts = this.city.districts.filter(({ kind }) => kind === "行政区");
+    const backup: Promise<BoundaryBackup[]> = this.city.id === "gz"
+      ? fetch("/boundaries/guangzhou.json", { signal: AbortSignal.timeout(5000) })
+        .then(async (response) => response.ok ? (await response.json()).districts as BoundaryBackup[] : [])
+        .catch(() => [])
+      : Promise.resolve([]);
     const loadBoundary = async (district: District) => {
-      try {
-        const result = await this.queryDistrict(district);
-        if (result?.center) this.districtCenters.set(district.id, [result.center.getLng(), result.center.getLat()]);
-        if (!result?.boundaries?.length) {
-          unavailable.push(district.name);
-          return;
+      const result = await this.queryDistrict(district).catch(() => null);
+      if (this.destroyed) return;
+      if (result?.center) this.districtCenters.set(district.id, [result.center.getLng(), result.center.getLat()]);
+      let paths = result?.boundaries?.map((path) => [path]) ?? [];
+      if (!paths.length) {
+        const fallback = (await backup).find((item) => item.adcode === district.adcode && item.name === district.name);
+        if (this.destroyed) return;
+        if (fallback?.paths.length) {
+          this.districtCenters.set(district.id, fallback.center);
+          paths = fallback.paths.map((polygon) => polygon.map((ring) => ring.map(([lng, lat]) => new AMap.LngLat(lng, lat))));
+          backedUp += 1;
         }
-        const polygons = result.boundaries.map((path) => {
+      }
+      if (!paths.length) {
+        unavailable.push(district.name);
+      } else {
+        const polygons = paths.map((path) => {
           const polygon = new AMap.Polygon({
-            path: [path],
+            path,
             strokeColor: district.color,
             strokeWeight: 1,
             strokeOpacity: 0.75,
@@ -191,17 +212,16 @@ export class ShenzhenMapService {
         });
         this.districtPolygons.set(district.id, polygons);
         loaded += 1;
-      } catch {
-        unavailable.push(district.name);
       }
+      if (this.pendingDistrict === district.id) this.flyToDistrict(district.id);
     };
 
     // Limit simultaneous requests so district queries leave capacity for POI lookups.
     const batchSize = 3;
-    for (let start = 0; start < districts.length; start += batchSize) {
+    for (let start = 0; start < districts.length && !this.destroyed; start += batchSize) {
       await Promise.all(districts.slice(start, start + batchSize).map(loadBoundary));
     }
-    return { loaded, unavailable };
+    return { loaded, unavailable, backedUp };
   }
 
   setDistrictBoundariesVisible(visible: boolean): void {
@@ -210,7 +230,7 @@ export class ShenzhenMapService {
 
   highlightDistrict(districtId: string | null): void {
     this.districtPolygons.forEach((polygons, id) => {
-      const district = DISTRICT_BY_ID.get(id);
+      const district = this.city.districtById.get(id);
       if (!district) return;
       const selected = id === districtId;
       polygons.forEach((polygon) => polygon.setOptions({
@@ -224,6 +244,7 @@ export class ShenzhenMapService {
   }
 
   flyToDistrict(districtId: string): boolean {
+    this.pendingDistrict = null;
     const polygons = this.districtPolygons.get(districtId);
     if (polygons?.length) {
       this.map.setFitView(polygons, false, [72, 72, 72, 72], 13);
@@ -239,7 +260,12 @@ export class ShenzhenMapService {
       this.map.setZoomAndCenter(12, [DAPENG_FOCUS.lng, DAPENG_FOCUS.lat], false, 700);
       return true;
     }
+    this.pendingDistrict = districtId;
     return false;
+  }
+
+  private withoutCity(address: string) {
+    return address.replace(/^广东省/, "").replace(new RegExp(`^${this.city.name}市?`), "");
   }
 
   private convertPoi(poi: AMap.Poi, category: PlaceCategory): AtlasPlace | null {
@@ -247,14 +273,17 @@ export class ShenzhenMapService {
     const lat = poi.location?.getLat();
     if (lng === undefined || lat === undefined || !Number.isFinite(lng) || !Number.isFinite(lat)) return null;
 
-    const districtName = poi.adname ?? "";
+    const districtName = typeof poi.adname === "string" ? poi.adname : "";
     const providerAddress = typeof poi.address === "string" ? poi.address.trim() : "";
     const isLineName = category === "地铁站" && /号线|罗宝线/.test(providerAddress) && !/路|大道|街道/.test(providerAddress);
     const road = isLineName ? "" : providerAddress;
     const districtAddress = districtName && !road.includes(districtName) ? districtName + (road || poi.name) : road || poi.name;
-    const address = districtAddress.startsWith("深圳") ? districtAddress : `深圳市${districtAddress}`;
+    const areaCity = typeof poi.cityname === "string" && poi.cityname ? poi.cityname.replace(/市$/, "") : this.city.name;
+    const cleanAddress = districtAddress.replace(/^广东省/, "");
+    const address = cleanAddress.startsWith(areaCity) ? cleanAddress : `${areaCity}市${cleanAddress}`;
     return {
       id: `amap-${poi.id}`,
+      cityId: this.city.id,
       name: poi.name,
       category,
       address,
@@ -271,10 +300,10 @@ export class ShenzhenMapService {
 
   private queryPlaces(
     keyword: string,
-    options: { types?: string; center?: AMap.LngLatTuple; radius?: number; pageSize?: number } = {},
+    options: { types?: string; center?: AMap.LngLatTuple; radius?: number; pageSize?: number; includeNeighborCities?: boolean } = {},
   ): Promise<AMap.Poi[]> {
     const search = new AMap.PlaceSearch({
-      city: "深圳", citylimit: true, pageSize: options.pageSize ?? 25, extensions: "base",
+      city: this.city.name, citylimit: !options.includeNeighborCities, pageSize: options.pageSize ?? 25, extensions: "base",
       ...(options.types ? { type: options.types } : {}),
     });
     return new Promise((resolve, reject) => {
@@ -298,7 +327,7 @@ export class ShenzhenMapService {
   async searchGlobal(keyword: string): Promise<AtlasPlace[]> {
     const pois = await this.queryPlaces(keyword);
     return pois.flatMap((poi) => {
-      const category = classifyPlace(poi);
+      const category = classifyPlace(poi, this.city.id);
       const place = category && this.convertPoi(poi, category);
       return place ? [place] : [];
     });
@@ -309,7 +338,7 @@ export class ShenzhenMapService {
     const cached = this.resolvedAddresses.get(place.id);
     if (cached) return cached;
 
-    const baseAddress = place.address.replace(/^(广东省)?深圳市/, "");
+    const baseAddress = this.withoutCity(place.address);
     const addressWithoutDistrict = place.districtName && baseAddress.startsWith(place.districtName)
       ? baseAddress.slice(place.districtName.length) : baseAddress;
     const hasAddress = Boolean(addressWithoutDistrict && addressWithoutDistrict !== place.name);
@@ -318,7 +347,7 @@ export class ShenzhenMapService {
     const poiDetail = needsDetail && place.id.startsWith("amap-")
       ? new Promise<AMap.Poi | undefined>((resolve) => {
         const timer = window.setTimeout(() => resolve(undefined), 4400);
-        new AMap.PlaceSearch({ city: "深圳", citylimit: true, pageSize: 1 }).getDetails(place.id.slice(5), (status, result) => {
+        new AMap.PlaceSearch({ city: this.city.name, citylimit: true, pageSize: 1 }).getDetails(place.id.slice(5), (status, result) => {
           window.clearTimeout(timer);
           resolve(status === "complete" ? result?.poiList?.pois?.find((poi) => `amap-${poi.id}` === place.id) : undefined);
         });
@@ -330,13 +359,13 @@ export class ShenzhenMapService {
         this.resolvedAddresses.delete(place.id);
         resolve(place);
       }, 8500);
-      new AMap.Geocoder({ city: "深圳" }).getAddress([place.location.lng, place.location.lat], async (status, response) => {
+      new AMap.Geocoder({ city: this.city.name }).getAddress([place.location.lng, place.location.lat], async (status, response) => {
         const detail = await poiDetail;
         window.clearTimeout(timer);
         const component = status === "complete" ? response?.regeocode?.addressComponent : undefined;
         const streetName = component?.township || undefined;
         const providerDistrict = component?.district || detail?.adname || place.districtName;
-        const districtName = streetName && DAPENG_STREET_NAMES.has(streetName) ? "大鹏新区" : providerDistrict;
+        const districtName = this.city.id === "sz" && streetName && DAPENG_STREET_NAMES.has(streetName) ? "大鹏新区" : providerDistrict;
         if ((!component && !detail) || !districtName) {
           this.resolvedAddresses.delete(place.id);
           resolve(place);
@@ -345,19 +374,19 @@ export class ShenzhenMapService {
         const detailAddress = typeof detail?.address === "string" ? detail.address.trim() : "";
         const nearbyRoad = typeof component?.streetNumber?.street === "string" ? component.streetNumber.street : "";
         let rest = detailAddress || (hasAddress ? addressWithoutDistrict : nearbyRoad ? `${nearbyRoad}附近 · ${place.name}` : place.name);
-        rest = rest.replace(/^(广东省)?深圳市/, "");
+        rest = this.withoutCity(rest);
         if (place.districtName && rest.startsWith(place.districtName)) rest = rest.slice(place.districtName.length);
         if (providerDistrict && rest.startsWith(providerDistrict)) rest = rest.slice(providerDistrict.length);
         if (rest.startsWith(districtName)) rest = rest.slice(districtName.length);
         const streetPrefix = streetName && !rest.startsWith(streetName) ? streetName : "";
-        const category = place.category === "住宅小区" && isNamedVillage(place.name, districtName, streetName)
+        const category = place.category === "住宅小区" && isNamedVillage(place.name, districtName, streetName, this.city.id)
           ? "城中村" : place.category;
         resolve({
           ...place,
           category,
           districtName,
           streetName,
-          address: `深圳市${districtName}${streetPrefix}${rest || place.name}`,
+          address: `${typeof component?.city === "string" && component.city ? component.city : `${this.city.name}市`}${districtName}${streetPrefix}${rest || place.name}`,
           rawType: detail?.type || place.rawType,
         });
       });
@@ -366,35 +395,63 @@ export class ShenzhenMapService {
     return lookup;
   }
 
-  async locateMetroStation(station: string): Promise<AtlasPlace | null> {
+  async locateMetroStation(station: string, location?: Coordinate): Promise<AtlasPlace | null> {
     const name = station.replace(/(?:地铁)?站$/, "");
     const normalize = (value: string) => value.normalize("NFKC").replace(/[\s()·-]/g, "").toUpperCase();
-    const prefix = normalize(name);
+    const plainName = name.replace(/[（(][^）)]+[）)]$/, "");
+    const prefixes = new Set([normalize(name), normalize(plainName)]);
+    const nearby = location
+      ? { center: [location.lng, location.lat] as AMap.LngLatTuple, radius: 1100, includeNeighborCities: true }
+      : {};
+    const distance = (poi: AMap.Poi) => location && poi.location
+      ? straightLineDistance(location, { lng: poi.location.getLng(), lat: poi.location.getLat() }) : 0;
     const isExit = (poi: AMap.Poi) => {
-      if (poi.typecode !== "150501" && !poi.type.includes("出入口")) return false;
-      const label = normalize(poi.name).replace(/^深圳地铁/, "");
-      if (!label.startsWith(prefix)) return false;
-      return /^(?:地铁)?站?[A-Z][0-9]?(?:出入口|出口|口)$/.test(label.slice(prefix.length));
+      if (poi.typecode !== "150501" && !poi.type?.includes("出入口")) return false;
+      if (location && distance(poi) > 1100) return false;
+      const name = normalize(poi.name.replace(/[（(][^）)]+[）)](?=(?:地铁)?站)/, ""))
+        .replace(/^(?:深圳|广州|佛山)地铁/, "");
+      return [...prefixes].some((prefix) => name.startsWith(prefix) &&
+        /^(?:地铁)?站?[A-Z][0-9]?(?:出入口|出口|口)$/.test(name.slice(prefix.length)));
     };
-    const results = await this.queryPlaces(`${name}地铁站A口`, { types: "150501", pageSize: 12 }).catch(() => []);
-    const exit = results.find(isExit) ??
-      (await this.queryPlaces(`${name}地铁站`, { types: "150501", pageSize: 20 }).catch(() => [])).find(isExit);
+    const exitResults = await this.queryPlaces(location ? plainName : `${plainName}地铁站A口`, {
+      types: "150501", pageSize: 24, ...nearby,
+    }).catch(() => []);
+    const exits = exitResults.filter(isExit).sort((a, b) => distance(a) - distance(b));
+    const exit = exits.find((poi) => /A(?:出入口|出口|口)$/.test(poi.name)) ??
+      exits[0] ?? (await this.queryPlaces(`${plainName}地铁站`, { types: "150501", pageSize: 18, ...nearby }).catch(() => [])).find(isExit);
     if (exit) return this.convertPoi(exit, "地铁站");
-    const stations = await this.queryPlaces(`${name}地铁站`, { types: "150500", pageSize: 15 });
-    const exact = stations.find((poi) => classifyPlace(poi) === "地铁站" && [prefix, `${prefix}站`, `${prefix}地铁站`].includes(normalize(poi.name)));
+    if (location) {
+      // The rail provider also supplies a station point for places without searchable exit POI.
+      return {
+        id: `metro-${this.city.id}-${station}`, name: station.endsWith("站") ? station : `${station}站`, cityId: this.city.id,
+        category: "地铁站", address: station.endsWith("站") ? station : `${station}站`, districtName: "",
+        location, coordinateSystem: "GCJ-02", source: AMAP_SOURCE,
+        updatedAt: new Date().toISOString(), confidence: "地图服务检索",
+      };
+    }
+    const stations = await this.queryPlaces(`${plainName}地铁站`, { types: "150500", pageSize: 15 }).catch(() => []);
+    const exact = stations.find((poi) => classifyPlace(poi, this.city.id) === "地铁站" &&
+      [...prefixes].some((prefix) => [prefix, `${prefix}站`, `${prefix}地铁站`].includes(normalize(poi.name))));
     return exact ? this.convertPoi(exact, "地铁站") : null;
   }
 
   async locateCurated(curated: CuratedPlace): Promise<AtlasPlace | null> {
-    const district = DISTRICT_BY_ID.get(curated.districtId);
+    const district = this.city.districtById.get(curated.districtId);
     const aliases = [curated.name, ...curated.aliases];
+    const nameKeys = new Set(aliases.map(normalizeHousingName));
     const districtMatches = (place: AtlasPlace) => !district || !place.districtName || place.districtName === district.name;
     const keyword = curated.requiredStreet ? `${curated.requiredStreet}${curated.name}` : curated.name;
     const pois = await this.queryPlaces(keyword);
-    const matches = pois.filter((poi) => aliases.includes(poi.name));
+    const exact = (items: AMap.Poi[]) => items.filter((poi) => nameKeys.has(normalizeHousingName(poi.name)));
+    let matches = exact(pois);
+    if (!matches.length && curated.aliases[0]) {
+      const alias = curated.aliases[0];
+      const fallbackKeyword = curated.requiredStreet ? `${curated.requiredStreet}${alias}` : alias;
+      matches = exact(await this.queryPlaces(fallbackKeyword).catch(() => []));
+    }
     const landmarks = matches.length || curated.requiredStreet
       ? matches
-      : pois.filter((poi) => poi.name.includes(curated.name) && classifyPlace(poi) === curated.category);
+      : pois.filter((poi) => poi.name.includes(curated.name) && classifyPlace(poi, this.city.id) === curated.category);
     for (const poi of landmarks.slice(0, 3)) {
       const place = this.convertPoi(poi, curated.category);
       if (!place || !districtMatches(place)) continue;
@@ -406,8 +463,9 @@ export class ShenzhenMapService {
   }
 
   async locateStreet(district: District, street: Street): Promise<AtlasPlace | null> {
-    const streetBase = street.name.replace("街道", "");
-    const results = await this.searchPlaces(`${district.name}${street.name}办事处`, "政务设施");
+    const streetBase = street.name.replace(/(?:街道|镇)$/, "");
+    const office = street.name.endsWith("镇") ? "人民政府" : "办事处";
+    const results = await this.searchPlaces(`${district.name}${street.name}${office}`, "政务设施");
     const districtShortName = district.name.replace(/区|新区/g, "");
     return results.find((place) => place.name.includes(streetBase) && (!place.districtName || !districtShortName || place.districtName.includes(districtShortName)))
       ?? results.find((place) => place.name.includes(streetBase))
@@ -415,6 +473,8 @@ export class ShenzhenMapService {
   }
 
   flyToPlace(place: AtlasPlace): void {
+    if (this.destroyed) return;
+    this.pendingDistrict = null;
     this.selectionMarker?.setMap(null);
     this.selectedPlaceId = place.id;
     this.selectionMarker = new AMap.Marker({
@@ -469,7 +529,7 @@ export class ShenzhenMapService {
       for (const group of results) {
         const poi = group[index];
         if (!poi || this.markers.length >= 24) continue;
-        const category = classifyPlace(poi);
+        const category = classifyPlace(poi, this.city.id);
         const definition = definitions.find((layer) => layer.category === category ||
           (layer.id === "offices" && category === "企业总部"));
         if (!category || !definition) continue;
@@ -506,7 +566,7 @@ export class ShenzhenMapService {
       types, center: [origin.location.lng, origin.location.lat], radius,
     });
     return pois
-      .filter((poi) => classifyPlace(poi) === category)
+      .filter((poi) => classifyPlace(poi, this.city.id) === category)
       .map((poi) => this.convertPoi(poi, category))
       .filter((place): place is AtlasPlace => place !== null && place.id !== origin.id)
       .map((place) => ({ place, straightLineDistance: straightLineDistance(origin.location, place.location) }))
@@ -515,6 +575,7 @@ export class ShenzhenMapService {
   }
 
   destroy(): void {
+    this.destroyed = true;
     this.viewportRequest += 1;
     this.markers.forEach((marker) => marker.setMap(null));
     this.selectionMarker?.setMap(null);
