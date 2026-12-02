@@ -2461,7 +2461,7 @@ button:disabled {
 .metro-frame-wrap {
   position: relative;
   width: 100%;
-  height: min(50dvh, 440px);
+  height: min(44dvh, 440px);
   background: #fafcfd;
   overflow: hidden;
 }
@@ -2480,14 +2480,54 @@ button:disabled {
   font-size: 13px;
 }
 
-.metro-line { display: grid; gap: 8px; padding: 13px 16px 7px; }
-.metro-line > strong { font-size: 12px; color: var(--accent); }
-.metro-stations { display: flex; width: 100%; overflow-x: auto; padding: 4px 0; }
+.metro-section-bar, .metro-line-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.metro-overview > .metro-section-bar { padding: 0 16px 8px; }
+.metro-section-bar h3, .metro-line-picker { margin: 0; font-size: 13px; font-weight: 600; }
+.metro-section-bar h3 span, .metro-line-info small { color: var(--muted); font-size: 11px; font-weight: 400; }
+.metro-section-bar h3 span { margin-left: 4px; }
+.metro-controls { display: flex; gap: 5px; flex-shrink: 0; }
+.metro-controls button, .metro-line-picker select {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.metro-controls button:disabled { opacity: 0.4; cursor: default; }
+.metro-controls button:enabled:hover, .metro-line-picker select:hover { border-color: var(--accent); }
+.metro-line { display: grid; gap: 5px; padding: 10px 16px 10px; }
+.metro-line-picker { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
+.metro-line-picker select { min-width: 0; max-width: 100%; border-left: 3px solid var(--metro-line-color); }
+.metro-line-info { margin: 0; color: var(--muted); font-size: 12px; }
+.metro-line-info small { white-space: nowrap; }
+.metro-stations {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-color: var(--muted) transparent;
+  scrollbar-width: thin;
+}
+.metro-station-track { display: flex; width: max-content; min-width: 100%; padding: 5px 2px 2px; }
 .metro-stations button {
   position: relative;
   display: flex;
   min-height: 44px;
-  min-width: 49px;
+  min-width: 66px;
   flex: 1 0 auto;
   flex-direction: column;
   align-items: center;
@@ -2506,7 +2546,7 @@ button:disabled {
   left: 0;
   width: 100%;
   height: 3px;
-  background: #81d58c;
+  background: var(--metro-line-color);
   content: "";
 }
 
@@ -2517,7 +2557,7 @@ button:disabled {
   z-index: 1;
   width: 11px;
   height: 11px;
-  border: 3px solid #81d58c;
+  border: 3px solid var(--metro-line-color);
   border-radius: 50%;
   background: var(--panel);
 }
@@ -2537,6 +2577,6 @@ button:disabled {
 
 @media (max-width: 640px) {
   .metro-dialog { width: calc(100vw - 16px); border-radius: 12px; }
-  .metro-frame-wrap { height: 45dvh; }
-  .metro-stations button { min-width: 52px; }
+  .metro-frame-wrap { height: 38dvh; }
+  .metro-controls button, .metro-line-picker select { min-width: 42px; min-height: 42px; }
 }

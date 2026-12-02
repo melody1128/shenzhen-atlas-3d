@@ -20,6 +20,16 @@ describe("map landmarks", () => {
   });
 });
 
+describe("institutions with mixed POI categories", () => {
+  it("recognizes law firms even when the provider also returns a residential code", () => {
+    const residential = "商务住宅;住宅区;住宅小区";
+    expect(classifyPlace({ name: "上海中联（深圳）律师事务所", type: residential, typecode: "120302", adname: "福田区" })).toBe("律师事务所");
+    expect(classifyPlace({ name: "中联深圳办公室", type: "", typecode: "120302|070701" })).toBe("律师事务所");
+    expect(classifyPlace({ name: "测试科技有限公司", type: residential, typecode: "120302" })).toBeNull();
+    expect(classifyPlace({ name: "某测试地点", type: "公司企业;公司|商务住宅;住宅区;住宅小区", typecode: "170200|120302" })).toBeNull();
+  });
+});
+
 describe("place-level price references", () => {
   it("uses the exact Bao'an community and price per square metre from one sale", () => {
     const sale = latestEstateSale("圣淘沙骏园", "宝安区");

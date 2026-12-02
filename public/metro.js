@@ -1,3 +1,4 @@
+const map = document.getElementById("subway-map");
 const report = (message) => parent.postMessage({ type: "atlas:metro", ...message }, location.origin);
 
 const timeout = setTimeout(() => report({ status: "error" }), 12_000);
@@ -6,16 +7,76 @@ const failed = () => {
   report({ status: "error" });
 };
 
+const data = fetch("https://webapi.amap.com/subway/data/4403_drw_shenzhen.json", { signal: AbortSignal.timeout(7000) })
+  .then((response) => {
+    if (!response.ok) throw new Error("Line data unavailable");
+    return response.json();
+  })
+  .then((network) => {
+    const lines = (network.l ?? []).flatMap((line) => {
+      if (line.su === "0" || typeof line.ls !== "string" || typeof line.ln !== "string" || !Array.isArray(line.st)) return [];
+      const name = line.ln.replace(/\/(?!\d+号线$).+$/, "");
+      const stations = [...new Set(line.st.flatMap((station) =>
+        typeof station.n === "string" && station.n && station.su !== "0" ? [station.n] : []))];
+      if (name === "1号线" && stations[0] === "罗湖") stations.reverse();
+      const color = /^[0-9a-f]{6}$/i.test(line.cl) ? `#${line.cl}` : "#81d58c";
+      return stations.length >= 2 ? [{ id: line.ls, name, color, stations }] : [];
+    });
+    if (lines.length) report({ lines });
+    return network.i === "4403" && lines.length ? network : null;
+  })
+  .catch(() => null);
+
 window.__shenzhenMetroReady = () => {
   if (typeof window.subway !== "function") {
     failed();
     return;
   }
   try {
-    const view = window.subway("subway-map", { adcode: 4403, theme: "colorful", doubleclick: { switch: true } });
+    const minScale = 0.06;
+    const maxScale = 1.8;
+    const view = window.subway("subway-map", { theme: "colorful", minScale, minTmpScale: minScale, maxScale });
+    let zoomTimer;
+    const getDrawing = () => map.querySelector("#svg-g");
+    const control = (action) => {
+      const drawing = getDrawing();
+      if (!drawing) return;
+      const scale = drawing.getCTM()?.a;
+      const bounds = drawing.getBBox();
+      if (!scale || !bounds.width || !bounds.height) return;
+      const fit = Math.min((map.clientWidth - 20) / bounds.width, (map.clientHeight - 20) / bounds.height);
+      const target = Math.max(minScale, Math.min(maxScale, action === "fit" ? fit : scale * (action === "in" ? 1.35 : 1 / 1.35)));
+      if (zoomTimer) return;
+      const center = () => {
+        const rect = drawing.getBoundingClientRect();
+        view.setCenter({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, { animate: false });
+      };
+      if (Math.abs(target - scale) < 0.001) {
+        if (action === "fit") center();
+        return;
+      }
+
+      view.scale(target);
+      // The SDK commits its animated zoom on the drag handle's transition end.
+      const handle = map.querySelector("#drag_handle");
+      const finish = () => {
+        clearTimeout(zoomTimer);
+        zoomTimer = undefined;
+        handle?.removeEventListener("transitionend", finish);
+        if (action === "fit") requestAnimationFrame(center);
+      };
+      handle?.addEventListener("transitionend", finish);
+      zoomTimer = setTimeout(finish, 450);
+    };
+
     view.event.on("subway.complete", (_event, result) => {
+      if (result?.info === "error" || result?.status === 0) {
+        failed();
+        return;
+      }
       clearTimeout(timeout);
-      report({ status: result?.info === "error" || result?.status === 0 ? "error" : "ready" });
+      requestAnimationFrame(() => control("fit"));
+      report({ status: "ready" });
     });
     const stationClick = (_event, station) => {
       const name = station?.name ?? station?.n;
@@ -23,6 +84,22 @@ window.__shenzhenMetroReady = () => {
     };
     view.event.on("station.touch", stationClick);
     view.event.on("stationName.touch", stationClick);
+    window.addEventListener("message", (event) => {
+      if (event.origin !== location.origin || event.source !== parent || event.data?.type !== "atlas:metro-view") return;
+      const { action } = event.data;
+      if (["in", "out", "fit"].includes(action)) control(action);
+    });
+
+    map.addEventListener("wheel", (event) => {
+      if (!event.deltaY) return;
+      event.preventDefault();
+      control(event.deltaY < 0 ? "in" : "out");
+    }, { passive: false });
+
+    void data.then((network) => {
+      if (network) view.setData(network);
+      else view.setAdcode(4403);
+    }).catch(failed);
   } catch {
     failed();
   }

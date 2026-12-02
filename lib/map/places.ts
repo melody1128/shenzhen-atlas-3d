@@ -5,6 +5,7 @@ export const PLACE_BADGES: Record<PlaceCategory, { glyph: string; color: string 
   "购物中心": { glyph: "商", color: "#ffca7b" },
   "商圈": { glyph: "商", color: "#ffca7b" },
   "办公楼": { glyph: "楼", color: "#9cd1fb" },
+  "律师事务所": { glyph: "律", color: "#d3c4ff" },
   "企业总部": { glyph: "企", color: "#bee5ff" },
   "银行": { glyph: "银", color: "#e2c0fb" },
   "幼儿园": { glyph: "幼", color: "#ffc4d5" },
@@ -20,6 +21,12 @@ export const PLACE_BADGES: Record<PlaceCategory, { glyph: string; color: string 
   "其他地点": { glyph: "点", color: "#c9dbd7" },
 };
 
+export function isLawFirm(name: string, type = "", typecode = ""): boolean {
+  return /律师事务所|律師事務所/.test(name) ||
+    /(?:^|[;|])(?:律师事务所|律師事務所)(?:[;|]|$)/.test(type) ||
+    typecode.split("|").includes("070701");
+}
+
 export function classifyPlace(poi: Pick<AMap.Poi, "name" | "type" | "typecode" | "adname">): PlaceCategory | null {
   const { name, type = "", typecode = "", adname = "" } = poi;
   const codes = typecode.split("|");
@@ -28,14 +35,13 @@ export function classifyPlace(poi: Pick<AMap.Poi, "name" | "type" | "typecode" |
   if ((!namedTower && /(?:[A-Z]?\d+[A-Z]?|[一二三四五六七八九十百]+)(?:号楼|栋|座|单元)(?:\s*[A-Z][栋座])?$|^[A-Z][栋座]$/i.test(name)) ||
     /(?:门店|维修|烧鹅|餐馆|咖啡|便利店|零食店|小卖部|停车场|服务台|自助银行|ATM|客运上车点|(?:店|酒店|宿舍)[)）]?$)/i.test(name)) return null;
 
+  if (isLawFirm(name, type, typecode)) return "律师事务所";
   if (codes.includes("060101") || /购物中心/.test(type)) return "购物中心";
   if (code === "150500" || /;地铁站;地铁站/.test(type)) return "地铁站";
   if (code === "150501" || /;地铁站;出入口/.test(type)) return null;
   if (/^(150200|150203)$/.test(code) || /火车站;火车站/.test(type)) return "铁路车站";
   if (name === "麻布邨" || /围(?:老|旧|新)?村$/.test(name) || isNamedVillage(name, adname)) return "城中村";
   if ((code === "190108" || code === "190109" || /村庄级地名|村组级地名/.test(type)) && /[村邨]|社区$/.test(name)) return "城中村";
-  if (!/社区$|[路街道巷]\d+(?:-\d+)?号/i.test(name) && (codes.includes("120302") || /住宅小区/.test(type))) return "住宅小区";
-  if (/(?:新[一二三四五六七八九十1-9]?村|老村|旧村)$/.test(name) && /^(1203|1901)/.test(code)) return "城中村";
   if ((/^17|^1202|^1601/.test(code) || /公司企业|楼宇|银行/.test(type)) &&
     /总部(?:大厦|基地|中心|园区|办公楼)?(?:[\s·-]*[A-Z]座)?$|总行(?:大厦)?$/.test(name)) return "企业总部";
   if (/^1601/.test(code) || /金融保险服务;银行;/.test(type)) return "银行";
@@ -48,5 +54,8 @@ export function classifyPlace(poi: Pick<AMap.Poi, "name" | "type" | "typecode" |
   if (code === "090100" || /;综合医院;综合医院/.test(type)) return "医院";
   if (code === "110101" || /;公园广场;公园/.test(type)) return "公园";
   if (/商圈/.test(type) && /商圈|商业街/.test(name)) return "商圈";
+  if (!/社区$|[路街道巷]\d+(?:-\d+)?号|(?:有限责任公司|股份有限公司|有限公司)(?:$|[（(])/.test(name) &&
+    (code === "120302" || /(?:^|;)住宅小区$/.test(type.split("|")[0] ?? ""))) return "住宅小区";
+  if (/(?:新[一二三四五六七八九十1-9]?村|老村|旧村)$/.test(name) && /^(1203|1901)/.test(code)) return "城中村";
   return null;
 }

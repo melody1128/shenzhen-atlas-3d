@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { isLawFirm } from "@/lib/map/places";
 import type { AtlasPlace, ExplorationRecord } from "@/types/atlas";
 
 export interface ExploreTarget {
@@ -79,6 +80,17 @@ export const useAtlasStore = create<AtlasState>()(
       name: "shenzhen-atlas-exploration-v1",
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
+      version: 1,
+      migrate: (persisted) => {
+        const { records = {} } = persisted as Pick<AtlasState, "records">;
+        return {
+          records: Object.fromEntries(Object.entries(records).map(([id, record]) => {
+            const place = record.place;
+            if (!place || !isLawFirm(place.name, place.rawType)) return [id, record];
+            return [id, { ...record, category: "律师事务所", place: { ...place, category: "律师事务所" } }];
+          })),
+        };
+      },
       partialize: (state) => ({ records: state.records }),
       onRehydrateStorage: () => (state) => state?.setHydrated(true),
     },

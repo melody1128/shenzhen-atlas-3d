@@ -313,7 +313,7 @@ export class ShenzhenMapService {
     const addressWithoutDistrict = place.districtName && baseAddress.startsWith(place.districtName)
       ? baseAddress.slice(place.districtName.length) : baseAddress;
     const hasAddress = Boolean(addressWithoutDistrict && addressWithoutDistrict !== place.name);
-    const needsDetail = !hasAddress || (["购物中心", "办公楼", "企业总部", "银行", "政务设施", "幼儿园", "学校"].includes(place.category) &&
+    const needsDetail = !hasAddress || (["购物中心", "办公楼", "企业总部", "律师事务所", "银行", "政务设施", "幼儿园", "学校"].includes(place.category) &&
       !/\d+号/.test(addressWithoutDistrict));
     const poiDetail = needsDetail && place.id.startsWith("amap-")
       ? new Promise<AMap.Poi | undefined>((resolve) => {
