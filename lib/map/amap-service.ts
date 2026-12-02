@@ -2,6 +2,7 @@ import type { AtlasCity } from "@/data/cities";
 import { DAPENG_FOCUS, DAPENG_STREET_NAMES } from "@/data/districts";
 import { isNamedVillage } from "@/data/villages";
 import { LAYER_DEFINITIONS } from "@/data/layers";
+import { placeText } from "@/lib/map/place-text.mjs";
 import { normalizeHousingName } from "@/lib/housing/estate-name.mjs";
 import { straightLineDistance } from "@/lib/geo/distance";
 import { loadAMap } from "@/lib/map/amap-loader";
@@ -40,6 +41,7 @@ export class AtlasMapService {
   private markers: AMap.Marker[] = [];
   private viewportRequest = 0;
   private destroyed = false;
+  private geographicAreas: BoundaryBackup[] = [];
   private pendingDistrict: string | null = null;
   private selectedPlaceId: string | null = null;
   private readonly resolvedAddresses = new Map<string, Promise<AtlasPlace>>();
@@ -169,14 +171,21 @@ export class AtlasMapService {
     const unavailable: string[] = [];
     let loaded = 0;
     let backedUp = 0;
-    const districts = this.city.districts.filter(({ kind }) => kind === "行政区");
-    const backup: Promise<BoundaryBackup[]> = this.city.id === "gz"
-      ? fetch("/boundaries/guangzhou.json", { signal: AbortSignal.timeout(5000) })
-        .then(async (response) => response.ok ? (await response.json()).districts as BoundaryBackup[] : [])
+    const districts = this.city.districts.filter(({ adcode }) => adcode);
+    const path = this.city.boundaryPath ?? (this.city.id === "gz" ? "/boundaries/guangzhou.json" : undefined);
+    const localOnly = Boolean(this.city.boundaryPath);
+    const backup: Promise<BoundaryBackup[]> = path
+      ? fetch(path, { signal: AbortSignal.timeout(5000) })
+        .then(async (response) => {
+          if (!response.ok) return [];
+          const { districts } = (await response.json()) as { districts: BoundaryBackup[] };
+          this.geographicAreas = districts;
+          return districts;
+        })
         .catch(() => [])
       : Promise.resolve([]);
     const loadBoundary = async (district: District) => {
-      const result = await this.queryDistrict(district).catch(() => null);
+      const result = localOnly ? null : await this.queryDistrict(district).catch(() => null);
       if (this.destroyed) return;
       if (result?.center) this.districtCenters.set(district.id, [result.center.getLng(), result.center.getLat()]);
       let paths = result?.boundaries?.map((path) => [path]) ?? [];
@@ -186,7 +195,7 @@ export class AtlasMapService {
         if (fallback?.paths.length) {
           this.districtCenters.set(district.id, fallback.center);
           paths = fallback.paths.map((polygon) => polygon.map((ring) => ring.map(([lng, lat]) => new AMap.LngLat(lng, lat))));
-          backedUp += 1;
+          if (!localOnly) backedUp += 1;
         }
       }
       if (!paths.length) {
@@ -265,7 +274,35 @@ export class AtlasMapService {
   }
 
   private withoutCity(address: string) {
-    return address.replace(/^广东省/, "").replace(new RegExp(`^${this.city.name}市?`), "");
+    return address.replace(/^广东省/, "").replace(new RegExp(`^${this.city.name}(?:市|特别行政区)?`), "");
+  }
+
+  private locateDistrictName(lng: number, lat: number, provider?: string) {
+    const name = typeof provider === "string" ? placeText(provider) : "";
+    if (this.city.districtNames.has(name)) return name;
+    const exact = this.city.districts.find((district) => district.name.replace(/(?:区|市)$/, "") === name);
+    if (exact) return exact.name;
+    if (this.city.id === "dg") return "东莞市";
+    const insideRing = (ring: AMap.LngLatTuple[]) => {
+      let inside = false;
+      let previous = ring.at(-1);
+      for (const point of ring) {
+        if (previous && (point[1] > lat) !== (previous[1] > lat) &&
+          lng < (previous[0] - point[0]) * (lat - point[1]) / (previous[1] - point[1]) + point[0]) inside = !inside;
+        previous = point;
+      }
+      return inside;
+    };
+    const area = this.geographicAreas.find(({ paths }) => paths.some(([outer, ...holes]) =>
+      outer && insideRing(outer) && !holes.some(insideRing)));
+    return area?.name ?? name;
+  }
+
+  private addressOf(city: string, district: string, rest: string) {
+    const suffix = rest.replace(/^广东省/, "");
+    const withoutCity = city === this.city.addressPrefix ? this.withoutCity(suffix)
+      : suffix.replace(new RegExp(`^${city}`), "");
+    return `${city}${district === city || withoutCity.startsWith(district) ? "" : district}${withoutCity}`;
   }
 
   private convertPoi(poi: AMap.Poi, category: PlaceCategory): AtlasPlace | null {
@@ -273,14 +310,13 @@ export class AtlasMapService {
     const lat = poi.location?.getLat();
     if (lng === undefined || lat === undefined || !Number.isFinite(lng) || !Number.isFinite(lat)) return null;
 
-    const districtName = typeof poi.adname === "string" ? poi.adname : "";
+    const districtName = this.locateDistrictName(lng, lat, poi.adname);
     const providerAddress = typeof poi.address === "string" ? poi.address.trim() : "";
     const isLineName = category === "地铁站" && /号线|罗宝线/.test(providerAddress) && !/路|大道|街道/.test(providerAddress);
     const road = isLineName ? "" : providerAddress;
-    const districtAddress = districtName && !road.includes(districtName) ? districtName + (road || poi.name) : road || poi.name;
-    const areaCity = typeof poi.cityname === "string" && poi.cityname ? poi.cityname.replace(/市$/, "") : this.city.name;
-    const cleanAddress = districtAddress.replace(/^广东省/, "");
-    const address = cleanAddress.startsWith(areaCity) ? cleanAddress : `${areaCity}市${cleanAddress}`;
+    const vendorCity = typeof poi.cityname === "string" ? placeText(poi.cityname) : "";
+    const areaCity = vendorCity && !vendorCity.startsWith(this.city.name) ? vendorCity : this.city.addressPrefix;
+    const address = this.addressOf(areaCity, districtName, road || poi.name);
     return {
       id: `amap-${poi.id}`,
       cityId: this.city.id,
@@ -364,7 +400,8 @@ export class AtlasMapService {
         window.clearTimeout(timer);
         const component = status === "complete" ? response?.regeocode?.addressComponent : undefined;
         const streetName = component?.township || undefined;
-        const providerDistrict = component?.district || detail?.adname || place.districtName;
+        const providerDistrict = this.locateDistrictName(place.location.lng, place.location.lat,
+          component?.district || detail?.adname || place.districtName);
         const districtName = this.city.id === "sz" && streetName && DAPENG_STREET_NAMES.has(streetName) ? "大鹏新区" : providerDistrict;
         if ((!component && !detail) || !districtName) {
           this.resolvedAddresses.delete(place.id);
@@ -386,7 +423,10 @@ export class AtlasMapService {
           category,
           districtName,
           streetName,
-          address: `${typeof component?.city === "string" && component.city ? component.city : `${this.city.name}市`}${districtName}${streetPrefix}${rest || place.name}`,
+          address: this.addressOf(
+            typeof component?.city === "string" && component.city && !placeText(component.city).startsWith(this.city.name)
+              ? component.city : this.city.addressPrefix, districtName, streetPrefix + (rest || place.name)),
+
           rawType: detail?.type || place.rawType,
         });
       });
@@ -397,7 +437,7 @@ export class AtlasMapService {
 
   async locateMetroStation(station: string, location?: Coordinate): Promise<AtlasPlace | null> {
     const name = station.replace(/(?:地铁)?站$/, "");
-    const normalize = (value: string) => value.normalize("NFKC").replace(/[\s()·-]/g, "").toUpperCase();
+    const normalize = (value: string) => placeText(value).replace(/[\s()·-]/g, "").toUpperCase();
     const plainName = name.replace(/[（(][^）)]+[）)]$/, "");
     const prefixes = new Set([normalize(name), normalize(plainName)]);
     const nearby = location
@@ -406,12 +446,12 @@ export class AtlasMapService {
     const distance = (poi: AMap.Poi) => location && poi.location
       ? straightLineDistance(location, { lng: poi.location.getLng(), lat: poi.location.getLat() }) : 0;
     const isExit = (poi: AMap.Poi) => {
-      if (poi.typecode !== "150501" && !poi.type?.includes("出入口")) return false;
+      if (poi.typecode !== "150501" && !placeText(poi.type ?? "").includes("出入口")) return false;
       if (location && distance(poi) > 1100) return false;
       const name = normalize(poi.name.replace(/[（(][^）)]+[）)](?=(?:地铁)?站)/, ""))
-        .replace(/^(?:深圳|广州|佛山)地铁/, "");
+        .replace(/^(?:深圳|广州|佛山|东莞|香港|澳门)?(?:地铁|港铁|轻轨)/, "");
       return [...prefixes].some((prefix) => name.startsWith(prefix) &&
-        /^(?:地铁)?站?[A-Z][0-9]?(?:出入口|出口|口)$/.test(name.slice(prefix.length)));
+        /^(?:地铁|港铁|轻轨)?站?[A-Z][0-9]?(?:出入口|出口|口)$/.test(name.slice(prefix.length)));
     };
     const exitResults = await this.queryPlaces(location ? plainName : `${plainName}地铁站A口`, {
       types: "150501", pageSize: 24, ...nearby,
@@ -438,11 +478,12 @@ export class AtlasMapService {
   async locateCurated(curated: CuratedPlace): Promise<AtlasPlace | null> {
     const district = this.city.districtById.get(curated.districtId);
     const aliases = [curated.name, ...curated.aliases];
-    const nameKeys = new Set(aliases.map(normalizeHousingName));
+    const placeKey = (name: string) => normalizeHousingName(placeText(name));
+    const nameKeys = new Set(aliases.map(placeKey));
     const districtMatches = (place: AtlasPlace) => !district || !place.districtName || place.districtName === district.name;
     const keyword = curated.requiredStreet ? `${curated.requiredStreet}${curated.name}` : curated.name;
     const pois = await this.queryPlaces(keyword);
-    const exact = (items: AMap.Poi[]) => items.filter((poi) => nameKeys.has(normalizeHousingName(poi.name)));
+    const exact = (items: AMap.Poi[]) => items.filter((poi) => nameKeys.has(placeKey(poi.name)));
     let matches = exact(pois);
     if (!matches.length && curated.aliases[0]) {
       const alias = curated.aliases[0];

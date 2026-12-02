@@ -1,6 +1,13 @@
-const city = new URLSearchParams(location.search).get("city") === "4401"
-  ? { code: "4401", slug: "guangzhou", name: "广州" }
-  : { code: "4403", slug: "shenzhen", name: "深圳" };
+const networks = {
+  "4401": { code: "4401", slug: "guangzhou", name: "广州" },
+  "4403": { code: "4403", slug: "shenzhen", name: "深圳" },
+  "4406": { code: "4406", slug: "foshan", name: "佛山" },
+  "4419": { code: "4419", slug: "dongguan", name: "东莞" },
+  "8100": { code: "8100", slug: "xianggang", name: "香港" },
+  "8200": { code: "8200", slug: "aomen", name: "澳门" },
+};
+const code = new URLSearchParams(location.search).get("city");
+const city = Object.hasOwn(networks, code) ? networks[code] : networks["4403"];
 document.title = `${city.name}地铁线路图`;
 const map = document.getElementById("subway-map");
 const report = (message) => parent.postMessage({ type: "atlas:metro", ...message }, location.origin);

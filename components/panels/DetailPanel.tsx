@@ -87,10 +87,10 @@ export function DetailPanel({ selection, expanded, onToggleExpanded, onClose, on
   const profile = knownPlaceProfile(details.name, details.districtName, details.category, streetName, city.id);
   const mappedAddress = details.place?.address;
   const location = details.kind === "street" || details.kind === "community"
-    ? `${city.name}市${details.districtName}${details.street?.name ?? ""}${details.kind === "community" ? details.name : ""}`
+    ? `${city.addressPrefix}${details.districtName === city.addressPrefix ? "" : details.districtName}${details.street?.name ?? ""}${details.kind === "community" ? details.name : ""}`
     : mappedAddress
-      ? /^(?:广东省)?[\p{Script=Han}]{2,6}市/u.test(mappedAddress) ? mappedAddress : `${city.name}市${mappedAddress.includes(details.districtName) ? "" : details.districtName}${mappedAddress}`
-      : `${city.name}市${details.districtName}${city.id === "sz" && details.curated?.areaName === "西乡" ? "西乡街道" : details.curated?.areaName ?? ""}${details.kind === "district" ? "" : details.name}`;
+      ? (mappedAddress.startsWith(city.addressPrefix) || /^(?:广东省)?[\p{Script=Han}]{2,6}市/u.test(mappedAddress)) ? mappedAddress : `${city.addressPrefix}${mappedAddress.includes(details.districtName) ? "" : details.districtName}${mappedAddress}`
+      : `${city.addressPrefix}${details.districtName === city.addressPrefix ? "" : details.districtName}${city.id === "sz" && details.curated?.areaName === "西乡" ? "西乡街道" : details.curated?.areaName ?? ""}${details.kind === "district" ? "" : details.name}`;
   const hasVerifiedDoorNumber = Boolean(profile?.address && /\d+号/.test(profile.address) && !/\d+号/.test(location));
   const address = isVillage || !mappedAddress || hasVerifiedDoorNumber ? profile?.address ?? location : location;
   const intro = profile?.summary ?? placeIntro(details.category, details.name,
@@ -169,7 +169,7 @@ export function DetailPanel({ selection, expanded, onToggleExpanded, onClose, on
           {details.kind === "district" && details.district && (
             <div className="fact-grid">
               <div><span>区域性质</span><strong>{details.district.kind}</strong></div>
-              <div><span>下辖{city.unitLabel}</span><strong>{details.district.streets.length} 个</strong></div>
+              {details.district.streets.length > 0 && <div><span>下辖{city.unitLabel}</span><strong>{details.district.streets.length} 个</strong></div>}
             </div>
           )}
           {details.kind === "district" && details.district?.id === "dapeng" && (
@@ -215,7 +215,7 @@ export function DetailPanel({ selection, expanded, onToggleExpanded, onClose, on
             </section>
           );
         })()}
-        {details.kind === "district" && details.district && (
+        {details.kind === "district" && details.district && details.district.streets.length > 0 && (
           <section className="detail-section">
             <h2>{city.unitLabel}目录 <span>{details.district.streets.length}</span></h2>
             <div className="detail-street-grid">

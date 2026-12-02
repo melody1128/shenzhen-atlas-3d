@@ -1,9 +1,11 @@
-import { DAPENG_STREET_NAMES, DISTRICTS } from "@/data/districts";
+import { DAPENG_STREET_NAMES } from "@/data/districts";
 import { GUANGZHOU_SALES } from "@/data/guangzhou-estate-sales";
-import { GUANGZHOU_DISTRICTS } from "@/data/guangzhou-districts";
+import { CITIES } from "@/data/cities";
+import { placeText } from "@/lib/map/place-text.mjs";
 import type { CityId } from "@/types/atlas";
 import { DISTRICT_SALE_ROWS, LATER_SALE_ROWS, RECENT_VERIFIED_ROWS } from "@/data/city-estate-sales";
-import { isRecentSaleDate } from "@/lib/housing/sale-date.mjs";
+import { REGIONAL_SALES } from "@/data/regional-sales";
+import { isRecentPublishedSale } from "@/lib/housing/sale-date.mjs";
 import { normalizeHousingName } from "@/lib/housing/estate-name.mjs";
 
 export { normalizeHousingName };
@@ -38,7 +40,10 @@ const xixiangRecords = [
 export function housingDistrictId(districtName: string, streetName?: string, city: CityId = "sz") {
   // Some maps report Dapeng under Longgang because Dapeng is a functional district.
   if (city === "sz" && streetName && DAPENG_STREET_NAMES.has(streetName)) return "dapeng";
-  return (city === "sz" ? DISTRICTS : GUANGZHOU_DISTRICTS).find(({ name }) => name === districtName || name.replace(/(?:新区|区)$/, "") === districtName)?.id;
+  const name = placeText(districtName);
+  if (city === "dg" && (name || streetName)) return "dg-dongguan";
+  return CITIES[city].districts.find((area) =>
+    area.name === name || area.name.replace(/(?:新区|区)$/, "") === name)?.id;
 }
 
 export function centalineSearchUrl(name: string, districtId?: string) {
@@ -63,11 +68,13 @@ export type EstateSale = {
   area: number;
   url: string;
   source: string;
+  currency?: "HKD" | "MOP" | "source-dollar";
+  areaBasis?: "实用" | "建筑";
 };
 
 const byPlace = new Map<string, EstateSale[]>();
 function addSale(district: string, sale: EstateSale, aliases: string[] = []) {
-  for (const name of new Set([sale.name, ...aliases].map(normalizeHousingName))) {
+  for (const name of new Set([sale.name, ...aliases].map((name) => normalizeHousingName(placeText(name))))) {
     const key = `${district}:${name}`;
     const matches = byPlace.get(key) ?? [];
     matches.push(sale);
@@ -126,11 +133,15 @@ for (const [district, name, areaName, date, total, area, url] of GUANGZHOU_SALES
   addSale(district, { name, areaName, date, total, area, source: "房天下", url }, aliases);
 }
 
+for (const [district, sale] of REGIONAL_SALES) addSale(district, sale);
+
 export function latestEstateSale(name: string, districtName: string, streetName?: string, address = "", today?: string, city: CityId = "sz") {
   const district = housingDistrictId(districtName, streetName, city);
   if (!district) return undefined;
-  const candidates = byPlace.get(`${district}:${normalizeHousingName(name)}`) ?? [];
+  const candidates = byPlace.get(`${district}:${normalizeHousingName(placeText(name))}`) ?? [];
   if (!candidates.length) return undefined;
+  if (city === "dg" && streetName && !candidates.some(({ areaName }) =>
+    placeText(streetName).replace(/(?:街道|镇)$/, "") === areaName)) return undefined;
 
   const areas = new Set(candidates.map((sale) => sale.areaName));
   const matches = areas.size <= 1 ? candidates : candidates.filter(
@@ -139,7 +150,7 @@ export function latestEstateSale(name: string, districtName: string, streetName?
   );
   if (new Set(matches.map((sale) => sale.areaName)).size !== 1) return undefined;
 
-  const latest = matches.filter(({ date }) => isRecentSaleDate(date, today))
+  const latest = matches.filter(({ date }) => isRecentPublishedSale(date, today))
     .reduce<EstateSale | undefined>((best, sale) => !best || sale.date > best.date ? sale : best, undefined);
   if (!latest) return undefined;
   return { ...latest, perSquareMetre: latest.total / latest.area };

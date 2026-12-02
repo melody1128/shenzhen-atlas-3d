@@ -3,6 +3,22 @@ import type { CityId, PlaceCategory } from "@/types/atlas";
 
 const profiles = [
   {
+    district: "mo-820006",
+    names: ["濠尚"],
+    category: "住宅小区",
+    address: "澳门嘉模堂区氹仔广东大马路681号",
+    summary: "氹仔广东大马路的住宅屋苑。",
+    source: { name: "澳门中原屋苑资料", url: "https://mo.centanet.com/project/BuildingDetails?id=12397" },
+  },
+  {
+    district: "hk-810004",
+    names: ["香港仔中心"],
+    category: "住宅小区",
+    address: "香港南区香港仔南宁街",
+    summary: "香港仔的住宅屋苑。",
+    source: { name: "香港中原屋苑资料", url: "https://hk.centanet.com/estate/zh-cn/%E9%A6%99%E6%B8%AF%E4%BB%94%E4%B8%AD%E5%BF%83/2-TIXSIHNOHD" },
+  },
+  {
     district: "gz-nansha",
     names: ["保利南沙天汇", "保利·南沙天汇", "保利天曦花园"],
     category: "住宅小区",

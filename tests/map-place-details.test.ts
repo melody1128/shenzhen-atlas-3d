@@ -121,3 +121,23 @@ describe("place-level price references", () => {
     });
   });
 });
+
+describe("city-specific sale records", () => {
+  it("matches Hong Kong names in traditional Chinese and retains HKD and usable floor area", () => {
+    expect(latestEstateSale("香港仔中心", "南區", undefined, "", "2026-12-03", "hk")).toMatchObject({
+      date: "2026-11-26", total: 528, currency: "HKD", areaBasis: "实用",
+    });
+    expect(latestEstateSale("香港仔中心", "北區", undefined, "", "2026-12-03", "hk")).toBeUndefined();
+  });
+
+  it("preserves publication precision and excludes months that overlap the expiry cutoff", () => {
+    const sale = latestEstateSale("濠尚", "嘉模堂区", undefined, "", "2026-12-03", "mo");
+    expect(sale).toMatchObject({ date: "2026-11", currency: "source-dollar", areaBasis: "建筑" });
+    expect(latestEstateSale("濠尚", "嘉模堂区", undefined, "", "2027-05-03", "mo")).toBeUndefined();
+  });
+
+  it("scopes Dongguan records by town when the map provides it", () => {
+    expect(latestEstateSale("大运城邦四期", "东莞市", "凤岗镇", "", "2026-12-03", "dg")?.total).toBe(149);
+    expect(latestEstateSale("大运城邦四期", "东莞市", "塘厦镇", "", "2026-12-03", "dg")).toBeUndefined();
+  });
+});

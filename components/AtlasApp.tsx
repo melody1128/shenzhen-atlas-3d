@@ -282,7 +282,7 @@ function CityAtlas() {
         <aside className={`left-sidebar ${mobileLeftOpen ? "mobile-open" : ""}`}>
           <div className="sidebar-tabs"><button type="button" className={leftTab === "areas" ? "active" : ""} onClick={() => { setLeftTab("areas"); setMobilePanel("areas"); }}><MapIcon size={15} />区域</button><button type="button" className={leftTab === "layers" ? "active" : ""} onClick={() => { setLeftTab("layers"); setMobilePanel("layers"); }}><Layers3 size={15} />图层</button><button className="mobile-sidebar-close icon-button" type="button" onClick={() => { setMobileLeftOpen(false); setMobilePanel(null); }} aria-label="关闭侧栏"><X size={17} /></button></div>
           <div className="sidebar-scroll">{renderPanel(leftTab)}</div>
-          <div className="sidebar-footer"><span className="status-dot online" /><span>官方区划目录</span><strong>{city.districts.length} / {city.streets.length}</strong></div>
+          <div className="sidebar-footer"><span className="status-dot online" /><span>官方区划目录</span><strong>{city.districts.length}{city.streets.length > 0 && ` / ${city.streets.length}`}</strong></div>
         </aside>
 
         <section className="map-workspace">

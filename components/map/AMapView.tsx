@@ -69,7 +69,7 @@ export const AMapView = forwardRef<MapHandle, AMapViewProps>(function AMapView(p
         if (!disposed) {
           const missing = summary.unavailable.length ? ` · ${summary.unavailable.join("、")}区界未加载` : "";
           const fallback = summary.backedUp ? ` · DataV 补充 ${summary.backedUp} 区` : "";
-          setBoundarySummary(`已加载 ${summary.loaded} 个行政区边界${missing}${fallback}`);
+          setBoundarySummary(`已加载 ${summary.loaded} 个${city.boundaryLabel}${missing}${fallback}`);
         }
       })
       .catch((reason: unknown) => {
@@ -157,7 +157,7 @@ export const AMapView = forwardRef<MapHandle, AMapViewProps>(function AMapView(p
             <h2>真实地图尚未连接</h2>
             <p>{error}</p>
             <div className="config-path"><code>NEXT_PUBLIC_AMAP_KEY / AMAP_SECURITY_CODE</code><span>本地放 .env.local；公网部署在 Cloudflare Pages 环境变量中配置</span></div>
-            <small>可以继续浏览 {city.streets.length} 个{city.unitLabel}目录、搜索本地地名和查看我的图鉴。</small>
+            <small>可以继续浏览{city.name}区域目录、搜索本地地名和查看我的图鉴。</small>
           </div>
         </div>
       )}

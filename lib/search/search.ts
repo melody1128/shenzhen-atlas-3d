@@ -1,5 +1,6 @@
+import { placeText } from "@/lib/map/place-text.mjs";
 import { CITIES, type AtlasCity } from "@/data/cities";
-import type { CuratedPlace, District, Street } from "@/types/atlas";
+import type { CityId, CuratedPlace, District, Street } from "@/types/atlas";
 
 export type SearchEntry =
   | { kind: "district"; id: string; title: string; subtitle: string; keywords: string[]; data: District }
@@ -12,7 +13,7 @@ function entriesForCity(city: AtlasCity): SearchEntry[] {
       kind: "district",
       id: district.id,
       title: district.name,
-      subtitle: `${district.kind} · ${district.streets.length} 个${city.unitLabel}`,
+      subtitle: district.streets.length ? `${district.kind} · ${district.streets.length} 个${city.unitLabel}` : district.kind,
       keywords: [district.name, district.name.replace(/区|新区/g, ""), district.id],
       data: district,
     })),
@@ -38,17 +39,17 @@ function entriesForCity(city: AtlasCity): SearchEntry[] {
   ];
 }
 
-const entriesByCity = { sz: entriesForCity(CITIES.sz), gz: entriesForCity(CITIES.gz) };
-export const SEARCH_ENTRIES = entriesByCity.sz;
+const entriesByCity = new Map(Object.values(CITIES).map((city) => [city.id, entriesForCity(city)]));
+export const SEARCH_ENTRIES = entriesByCity.get("sz") ?? [];
 
 /** 本地目录搜索不伪造联想内容；远程 POI 检索由地图服务另行完成。 */
-export function searchLocalEntries(query: string, limit = 12, cityId: keyof typeof entriesByCity = "sz"): SearchEntry[] {
-  const normalized = query.trim().toLocaleLowerCase();
+export function searchLocalEntries(query: string, limit = 12, cityId: CityId = "sz"): SearchEntry[] {
+  const normalized = placeText(query.trim()).toLocaleLowerCase();
   if (!normalized) return [];
-  return entriesByCity[cityId]
+  return (entriesByCity.get(cityId) ?? [])
     .map((entry) => {
-      const title = entry.title.toLocaleLowerCase();
-      const matched = entry.keywords.some((keyword) => keyword.toLocaleLowerCase().includes(normalized));
+      const title = placeText(entry.title).toLocaleLowerCase();
+      const matched = entry.keywords.some((keyword) => placeText(keyword).toLocaleLowerCase().includes(normalized));
       const score = title === normalized ? 0 : title.startsWith(normalized) ? 1 : matched ? 2 : 99;
       return { entry, score };
     })

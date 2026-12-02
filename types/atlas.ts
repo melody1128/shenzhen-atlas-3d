@@ -1,6 +1,6 @@
-export type CityId = "sz" | "gz";
+export type CityId = "sz" | "gz" | "hk" | "mo" | "dg" | "fs";
 
-export type DistrictKind = "行政区" | "功能区";
+export type DistrictKind = "行政区" | "功能区" | "堂区" | "统计分区" | "市域";
 
 export interface DataSource {
   name: string;

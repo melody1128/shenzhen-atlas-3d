@@ -13,6 +13,7 @@ interface Props {
 
 export function MetroDialog({ onClose, onStation }: Props) {
   const city = useCity();
+  const railName = city.id === "mo" ? "轻轨" : city.id === "hk" ? "港铁" : "地铁";
   const locationRef = useRef(city.stationLocations);
   const frame = useRef<HTMLIFrameElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -93,7 +94,7 @@ export function MetroDialog({ onClose, onStation }: Props) {
   return (
     <dialog className="metro-dialog" ref={dialogRef} aria-labelledby="metro-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
       <header className="metro-heading">
-        <div><TrainFront size={19} /><h2 id="metro-title">{city.name}地铁线路图</h2></div>
+        <div><TrainFront size={19} /><h2 id="metro-title">{city.name}{railName}线路图</h2></div>
         <button className="icon-button" type="button" onClick={onClose} aria-label="关闭地铁线路图"><X size={18} /></button>
       </header>
       <p className="metro-instruction">点站名跳到地图，优先定位一个出入口。</p>
@@ -137,7 +138,7 @@ export function MetroDialog({ onClose, onStation }: Props) {
       </section>
       {pending && <p className="metro-feedback" role="status"><LoaderCircle size={15} className="spin" />正在查找{pending}出入口…</p>}
       {message && <p className="metro-feedback" role="status">{message}</p>}
-      <a className="metro-source" href={city.metroSource} target="_blank" rel="noreferrer">{city.name}地铁官方线网 <ExternalLink size={12} /></a>
+      <a className="metro-source" href={city.metroSource} target="_blank" rel="noreferrer">{city.name}{railName}官方线网 <ExternalLink size={12} /></a>
     </dialog>
   );
 }

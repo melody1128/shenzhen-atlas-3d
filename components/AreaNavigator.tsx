@@ -21,9 +21,9 @@ export function AreaNavigator({ selectedDistrictId, selectedStreetId, onDistrict
     <div className="area-navigator">
       <div className="panel-section-heading">
         <div><span className="eyebrow">ADMINISTRATIVE INDEX</span><h2>{city.name}区域目录</h2></div>
-        <span className="count-badge">{city.streets.length} {city.unitLabel}</span>
+        {city.streets.length > 0 && <span className="count-badge">{city.streets.length} {city.unitLabel}</span>}
       </div>
-      <div className="coverage-note"><MapPinned size={15} /><span>{city.overview}<br /><small>官方区划资料 · {city.districts[0]?.source.publishedAt}</small></span></div>
+      <div className="coverage-note"><MapPinned size={15} /><span>{city.overview}<br /><small>区划资料{city.districts[0]?.source.publishedAt && ` · ${city.districts[0].source.publishedAt}`}</small></span></div>
       <div className="district-list">
         {city.districts.map((district) => {
           const expanded = expandedId === district.id;
@@ -34,20 +34,20 @@ export function AreaNavigator({ selectedDistrictId, selectedStreetId, onDistrict
                 <button
                   type="button"
                   className="district-main-button"
-                  onClick={() => { setExpandedId(district.id); onDistrictSelect(district); }}
+                  onClick={() => { if (district.streets.length) setExpandedId(district.id); onDistrictSelect(district); }}
                   aria-current={selected ? "true" : undefined}
                 >
                   <span className="district-color" style={{ backgroundColor: district.color }} />
-                  <span><strong>{district.name}</strong><small>{district.kind} · {district.streets.length} 个{city.unitLabel}</small></span>
+                  <span><strong>{district.name}</strong><small>{district.kind}{district.streets.length > 0 && ` · ${district.streets.length} 个${city.unitLabel}`}</small></span>
                 </button>
-                <button
+                {district.streets.length > 0 && <button
                   type="button"
                   className="district-expand-button"
                   aria-label={`${expanded ? "收起" : "展开"}${district.name}`}
                   onClick={() => setExpandedId(expanded ? "" : district.id)}
                 >
                   {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-                </button>
+                </button>}
               </div>
               {expanded && (
                 <div className="street-list">
@@ -73,7 +73,7 @@ export function AreaNavigator({ selectedDistrictId, selectedStreetId, onDistrict
       </div>
       {expandedDistrict?.id === "dapeng" && <p className="legal-note">点大鹏新区可定位到葵涌，也可进入各街道。</p>}
       <a className="source-link" href={city.districts[0]?.source.url} target="_blank" rel="noreferrer">
-        查看{city.name}市行政区划来源 <ExternalLink size={13} />
+        查看{city.name}区划资料 <ExternalLink size={13} />
       </a>
     </div>
   );
